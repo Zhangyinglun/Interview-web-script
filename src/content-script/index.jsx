@@ -21,6 +21,7 @@ import {
   getClientPosition,
   getPossibleElementByQuerySelector,
 } from '../utils'
+import { getCoreContentText } from '../utils/get-core-content-text.mjs'
 import FloatingToolbar from '../components/FloatingToolbar'
 import Browser from 'webextension-polyfill'
 import { getPreferredLanguage } from '../config/language.mjs'
@@ -161,12 +162,13 @@ async function getInput(inputQuery) {
 }
 
 let toolbarContainer
+let persistentToolbarContainer
 const deleteToolbar = () => {
   if (toolbarContainer && toolbarContainer.className === 'chatgptbox-toolbar-container')
     toolbarContainer.remove()
 }
 
-const createSelectionTools = async (toolbarContainer, selection) => {
+const createSelectionTools = async (toolbarContainer, selection, isPageContent = false) => {
   toolbarContainer.className = 'chatgptbox-toolbar-container'
   const userConfig = await getUserConfig()
   render(
@@ -179,13 +181,76 @@ const createSelectionTools = async (toolbarContainer, selection) => {
       selection={selection}
       container={toolbarContainer}
       dockable={true}
+      isPageContent={isPageContent}
     />,
     toolbarContainer,
   )
 }
 
+const createPersistentToolbar = async () => {
+  // Create a persistent floating button
+  const position = { x: window.innerWidth - 80, y: window.innerHeight - 100 }
+  persistentToolbarContainer = createElementAtPosition(position.x, position.y)
+  persistentToolbarContainer.className = 'chatgptbox-persistent-toolbar'
+  persistentToolbarContainer.style.position = 'fixed'
+  persistentToolbarContainer.style.zIndex = '9999'
+
+  const userConfig = await getUserConfig()
+
+  // Check if there's selected text and show toolbar directly
+  const handleToolbarClick = async () => {
+    // Remove any existing toolbars first
+    document.querySelectorAll('.chatgptbox-toolbar-container').forEach((e) => e.remove())
+
+    const selection = window
+      .getSelection()
+      ?.toString()
+      .trim()
+      .replace(/^-+|-+$/g, '')
+    let content = selection
+    let isPageContent = false
+
+    if (!selection) {
+      // If no text is selected, get the entire page content
+      content = getCoreContentText()
+      isPageContent = true
+    }
+
+    if (content) {
+      // Create toolbar container near the persistent button
+      const toolbarPosition = {
+        x: persistentToolbarContainer.offsetLeft - 300,
+        y: persistentToolbarContainer.offsetTop - 200,
+      }
+      toolbarContainer = createElementAtPosition(toolbarPosition.x, toolbarPosition.y)
+      await createSelectionTools(toolbarContainer, content, isPageContent)
+    }
+  }
+
+  render(
+    <FloatingToolbar
+      session={initSession({
+        modelName: userConfig.modelName,
+        apiMode: userConfig.apiMode,
+        extraCustomModelName: userConfig.customModelName,
+      })}
+      selection=""
+      container={persistentToolbarContainer}
+      dockable={false}
+      isPersistent={true}
+      onToolbarClick={handleToolbarClick}
+    />,
+    persistentToolbarContainer,
+  )
+}
+
 async function prepareForSelectionTools() {
+  // Create the persistent toolbar on page load
+  await createPersistentToolbar()
+
+  // Keep the original selection behavior for backward compatibility
   document.addEventListener('mouseup', (e) => {
+    if (persistentToolbarContainer && persistentToolbarContainer.contains(e.target)) return
     if (toolbarContainer && toolbarContainer.contains(e.target)) return
     const selectionElement =
       window.getSelection()?.rangeCount > 0 &&
@@ -217,11 +282,12 @@ async function prepareForSelectionTools() {
           }
         }
         toolbarContainer = createElementAtPosition(position.x, position.y)
-        await createSelectionTools(toolbarContainer, selection)
+        await createSelectionTools(toolbarContainer, selection, false)
       }
     })
   })
   document.addEventListener('mousedown', (e) => {
+    if (persistentToolbarContainer && persistentToolbarContainer.contains(e.target)) return
     if (toolbarContainer && toolbarContainer.contains(e.target)) return
 
     document.querySelectorAll('.chatgptbox-toolbar-container').forEach((e) => e.remove())

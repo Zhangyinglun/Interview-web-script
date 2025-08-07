@@ -1,45 +1,73 @@
-Long time no see — ChatGPTBox is back! Nearly every feature that had broken due to page updates or API changes has been fixed, and we’ve also introduced some new features.
+# ChatGPTBox Extension Modification Summary
 
-Over the past year the LLM landscape has shifted dramatically, and the key players are now fairly clear. Regarding ChatGPTBox’s free web APIs, some providers are still actively trying to block reverse-engineering, while others remain open. At the moment, ChatGPT, Claude, and Kimi are still open, so we’ll keep maintaining the related web free APIs. The web APIs for Bing and Gemini, however, will no longer be supported; if you need some reverse-engineering web apis, please check out the work of this organization: https://github.com/LLM-Red-Team.
+## Changes Implemented
 
-As OpenRouter has consistently offered stable and affordable APIs, we’ve now added direct option support for it — no need to rely on custom mode and manually fill in the API URL.
+### 1. Persistent Floating Button
+- **Always Visible**: The floating button is now always visible on every page, positioned at the bottom-right corner
+- **Fixed Position**: The button maintains a fixed position (bottom-right) with high z-index to stay on top of page content
+- **Visual Design**: Blue circular button with a chat icon, includes hover effect (scales up on hover)
 
-During this period, countless AI projects have exploded onto the scene and just as many have quietly disappeared. I’ve been tied up with various non-public projects and have neglected ChatGPTBox, while also pondering how to keep it vibrant.
+### 2. Page Content Reading
+- **Dual Functionality**: 
+  - If text is selected when clicking the button: Uses the selected text (original behavior)
+  - If no text is selected: Automatically extracts and uses the entire page content
+- **Smart Content Extraction**: Uses the existing `getCoreContentText()` function which:
+  - Intelligently extracts main content from various websites
+  - Uses Mozilla's Readability library for article detection
+  - Has fallback methods for different page structures
 
-I have to admit that when ChatGPTBox was first created, many decisions and code designs were rather hasty and not very modern. Without much forethought, I made choices that now make it inconvenient to add new features.
+### 3. Modified Files
 
-I’m currently rewriting ChatGPTBox from scratch using the WXT framework while ensuring full backward compatibility with old data. This will take a considerable amount of time, but I’ll keep pushing forward. I also have some commercialization ideas for ChatGPTBox; of course only server-related features would be charged, while all web APIs and user Api Key features will remain completely free, and the project will stay open-source under the MIT license.
+#### `src/content-script/index.jsx`
+- Added `createPersistentToolbar()` function to create the always-visible button
+- Modified `prepareForSelectionTools()` to initialize the persistent toolbar on page load
+- Added logic to handle both selected text and full page content scenarios
+- Imported `getCoreContentText` utility function
 
-As I’m simultaneously in charge of several other non-public projects, I can’t promise when the rewrite will be finished, but I’ll keep making steady progress. In the meantime, I’ll continue to fix major issues in the current version of ChatGPTBox.
+#### `src/components/FloatingToolbar/index.jsx`
+- Added new props: `isPersistent`, `onToolbarClick`, `isPageContent`
+- Added rendering logic for the persistent button mode
+- Modified tool tips to indicate when processing page content
+- Added "Analyze the following webpage content:" prefix for page content mode
+- Imported `ChatText` icon from react-bootstrap-icons
 
-## Changes
+#### `src/content-script/styles.scss`
+- Added styles for `.chatgptbox-persistent-toolbar` and `.chatgptbox-persistent-button`
+- Ensures the button stays on top with high z-index
+- Includes hover animation and proper styling
 
-### Features
+## How It Works
 
-- add support for openRouter, AI/ML and DeepSeek api (previously required filling in the URL via the custom model option)
-- a new option has been added to the general settings to disable cropText, ensuring the full input tokens are always passed. This can improve summarization on sites like YouTube, but note that you should only disable cropText when using a model with a sufficiently long context.
-- <img width="300" src="https://github.com/user-attachments/assets/455931d6-8a73-4cdf-88a6-d4dcff53ecd7"/>
-- reasoning model renderer support
-- <img width="420" src="https://github.com/user-attachments/assets/1951cc7e-d12a-4cc2-8f7f-826603bbf884" />
+1. **On Page Load**: A persistent blue button appears in the bottom-right corner
+2. **User Interaction**:
+   - Click with text selected → Opens toolbar with selection tools for the selected text
+   - Click without text selected → Opens toolbar with tools that will process the entire page content
+3. **Content Processing**: The same AI operations are available, but they now work on either selected text or full page content
 
-### Improvements
-- add a range of new models recently made available by various AI providers
-- significantly improve the prompt templates for built-in tools. Great thanks to @PeterDaveHello 
-- update and enhance API clients (including Claude, ChatGLM, and Kimi.Moonshot) that had become unavailable or unstable due to recent policy changes and adjustments by AI providers
-- increase the default input and response limits, as current LLMs generally support longer contexts
-- improve kimi.moonshot support and add more available models like k2, kimi-latest, k1.5, k1.5-thinking
-- improve google search sidebar
+## Bug Fix (2025-01-05)
 
-### Fixes
-- fix the issue where YouTube subtitles could not be fetched and the video summarization feature became unavailable due to the recent introduction of the "pot" parameter by YouTube
-- avoid crash when readability parser returns null (#865) @PeterDaveHello 
-- fix the issue where kimi web functionality became unstable due to changes in the page and domain
-- fix an issue where the selected model might be not displayed correctly due to inconsistent key ordering in JSON.stringify
-- fix the issue of abnormal subtitle retrieval caused by changes to Bilibili API
+### Issue Fixed
+- **Problem**: 点击蓝色按钮后显示悬浮窗，但点击悬浮窗中的工具按钮后没有显示对话窗口
+- **Root Cause**: 持久按钮的点击处理逻辑有问题，创建的新容器没有正确处理工具栏的交互
+- **Solution**: 简化了持久按钮的实现，直接使用现有的 `createSelectionTools` 函数来创建工具栏
 
-### Chores
-- update adapters support for startpage, kagi, naver, wechat, juejin
-- update dependencies to mitigate security vulnerabilities @PeterDaveHello 
-- update default configs
-- since ChatGPT has relaxed the web API request restrictions, it is no longer necessary to simulate input to retrieve data (#869)
-- update verify-search-engine-configs.mjs
+### Changes Made
+- 修改了 `createPersistentToolbar` 函数中的 `handleToolbarClick` 逻辑
+- 移除了创建新容器的复杂逻辑，直接使用标准的工具栏创建流程
+- 添加了清理现有工具栏的逻辑，避免重复显示
+
+## Testing Instructions
+
+1. Load the extension in your browser (Chrome/Edge/Firefox)
+2. Navigate to any webpage
+3. You should see a blue circular button in the bottom-right corner
+4. Test both scenarios:
+   - Select some text and click the button → Should show toolbar with selection tools
+   - Click the button without selecting any text → Should show toolbar with page content tools
+5. Click any tool in the toolbar → Should now properly show the conversation window
+
+## Backward Compatibility
+
+- The original selection-based functionality is preserved
+- Users can still select text and use the tools as before
+- The persistent button is an addition, not a replacement

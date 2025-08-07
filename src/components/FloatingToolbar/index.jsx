@@ -7,6 +7,7 @@ import Draggable from 'react-draggable'
 import { useClampWindowSize } from '../../hooks/use-clamp-window-size'
 import { useTranslation } from 'react-i18next'
 import { useConfig } from '../../hooks/use-config.mjs'
+import { ChatText } from 'react-bootstrap-icons'
 
 // const logo = Browser.runtime.getURL('logo.png')
 
@@ -22,7 +23,7 @@ function FloatingToolbar(props) {
   const windowSize = useClampWindowSize([750, 1500], [0, Infinity])
   const config = useConfig(() => {
     setRender(true)
-    if (!triggered && selection) {
+    if (!triggered && selection && !props.isPersistent) {
       props.container.style.position = 'absolute'
       setTimeout(() => {
         const left = Math.min(
@@ -48,6 +49,34 @@ function FloatingToolbar(props) {
   }, [])
 
   if (!render) return <div />
+
+  // Handle persistent toolbar button
+  if (props.isPersistent) {
+    return (
+      <div data-theme={config.themeMode}>
+        <div
+          className="chatgptbox-persistent-button"
+          onClick={props.onToolbarClick}
+          style={{
+            width: '50px',
+            height: '50px',
+            borderRadius: '50%',
+            backgroundColor: '#007bff',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            cursor: 'pointer',
+            boxShadow: '0 2px 10px rgba(0,0,0,0.2)',
+            transition: 'transform 0.2s',
+          }}
+          onMouseEnter={(e) => (e.target.style.transform = 'scale(1.1)')}
+          onMouseLeave={(e) => (e.target.style.transform = 'scale(1)')}
+        >
+          <ChatText size={24} color="white" />
+        </div>
+      </div>
+    )
+  }
 
   if (triggered || (prompt && !selection)) {
     const updatePosition = () => {
@@ -126,12 +155,17 @@ function FloatingToolbar(props) {
         cloneElement(toolsConfig[iconKey].icon, {
           size: 24,
           className: 'chatgptbox-selection-toolbar-button',
-          title: name,
+          title: props.isPageContent ? `${name} (Page Content)` : name,
           onClick: async () => {
             const p = getClientPosition(props.container)
             props.container.style.position = 'fixed'
             setPosition(p)
-            setPrompt(await genPrompt(selection))
+            const generatedPrompt = await genPrompt(selection)
+            // Add a prefix if this is page content
+            const finalPrompt = props.isPageContent
+              ? `Analyze the following webpage content:\n${generatedPrompt}`
+              : generatedPrompt
+            setPrompt(finalPrompt)
             setTriggered(true)
           },
         }),
@@ -162,12 +196,15 @@ function FloatingToolbar(props) {
 
 FloatingToolbar.propTypes = {
   session: PropTypes.object.isRequired,
-  selection: PropTypes.string.isRequired,
+  selection: PropTypes.string,
   container: PropTypes.object.isRequired,
   triggered: PropTypes.bool,
   closeable: PropTypes.bool,
   dockable: PropTypes.bool,
   prompt: PropTypes.string,
+  isPersistent: PropTypes.bool,
+  onToolbarClick: PropTypes.func,
+  isPageContent: PropTypes.bool,
 }
 
 export default FloatingToolbar
