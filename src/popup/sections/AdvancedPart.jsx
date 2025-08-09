@@ -11,6 +11,7 @@ ApiParams.propTypes = {
 
 function ApiParams({ config, updateConfig }) {
   const { t } = useTranslation()
+  const reasoningEffortMap = ['Minimal', 'Low', 'Medium', 'High']
 
   return (
     <>
@@ -53,6 +54,20 @@ function ApiParams({ config, updateConfig }) {
           onChange={(e) => {
             const value = parseFloatWithClamp(e.target.value, 1, 0, 2)
             updateConfig({ temperature: value })
+          }}
+        />
+      </label>
+      <label>
+        {t('Reasoning Effort') + `: ${reasoningEffortMap[config.reasoningEffort]}`}
+        <input
+          type="range"
+          min="0"
+          max="3"
+          step="1"
+          value={config.reasoningEffort}
+          onChange={(e) => {
+            const value = parseIntWithClamp(e.target.value, 2, 0, 3)
+            updateConfig({ reasoningEffort: value })
           }}
         />
       </label>

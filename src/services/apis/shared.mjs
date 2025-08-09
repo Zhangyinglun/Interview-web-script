@@ -48,11 +48,17 @@ export function setAbortController(port, onStop, onDisconnect) {
   return { controller, cleanController, messageListener, disconnectListener }
 }
 
-export function pushRecord(session, question, answer) {
+export function pushRecord(session, question, answer, reasoningEffort) {
   const recordLength = session.conversationRecords.length
   let lastRecord
   if (recordLength > 0) lastRecord = session.conversationRecords[recordLength - 1]
 
-  if (session.isRetry && lastRecord && lastRecord.question === question) lastRecord.answer = answer
-  else session.conversationRecords.push({ question: question, answer: answer })
+  const newRecord = { question, answer, reasoningEffort }
+
+  if (session.isRetry && lastRecord && lastRecord.question === question) {
+    lastRecord.answer = answer
+    lastRecord.reasoningEffort = reasoningEffort
+  } else {
+    session.conversationRecords.push(newRecord)
+  }
 }

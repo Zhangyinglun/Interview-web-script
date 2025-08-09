@@ -16,7 +16,7 @@ AnswerTitle.propTypes = {
   descName: PropTypes.string,
 }
 
-export function ConversationItem({ type, content, descName, onRetry }) {
+export function ConversationItem({ type, content, descName, onRetry, reasoningEffort }) {
   const { t } = useTranslation()
   const [collapsed, setCollapsed] = useState(false)
 
@@ -57,6 +57,7 @@ export function ConversationItem({ type, content, descName, onRetry }) {
           <div className="gpt-header">
             <AnswerTitle descName={descName} />
             <div className="gpt-util-group">
+              {reasoningEffort && <span className="reasoning-effort-badge">{reasoningEffort}</span>}
               {onRetry && (
                 <span title={t('Retry')} className="gpt-util-icon" onClick={onRetry}>
                   <SyncIcon size={14} />
@@ -130,6 +131,7 @@ ConversationItem.propTypes = {
   content: PropTypes.string.isRequired,
   descName: PropTypes.string,
   onRetry: PropTypes.func,
+  reasoningEffort: PropTypes.string,
 }
 
 export default memo(ConversationItem)

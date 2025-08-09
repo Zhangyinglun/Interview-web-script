@@ -43,13 +43,14 @@ class ConversationItemData extends Object {
   /**
    * @param {'question'|'answer'|'error'} type
    * @param {string} content
-   * @param {bool} done
+   * @param {boolean} done
    */
   constructor(type, content, done = false) {
     super()
     this.type = type
     this.content = content
     this.done = done
+    this.reasoningEffort = null
   }
 }
 
@@ -84,11 +85,13 @@ function ConversationCard(props) {
       const ret = []
       for (const record of session.conversationRecords) {
         ret.push(new ConversationItemData('question', record.question, true))
-        ret.push(new ConversationItemData('answer', record.answer, true))
+        const answerData = new ConversationItemData('answer', record.answer, true)
+        answerData.reasoningEffort = record.reasoningEffort
+        ret.push(answerData)
       }
       setConversationItemData(ret)
     }
-  }, [])
+  }, [session.conversationRecords])
 
   useEffect(() => {
     setCompleteDraggable(!isSafari() && !isFirefox() && !isMobile())
@@ -556,6 +559,7 @@ function ConversationCard(props) {
             type={data.type}
             descName={data.type === 'answer' && session.aiName}
             onRetry={idx === conversationItemData.length - 1 ? retryFn : null}
+            reasoningEffort={data.reasoningEffort}
           />
         ))}
       </div>

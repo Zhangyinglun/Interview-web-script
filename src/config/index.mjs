@@ -126,14 +126,16 @@ export const aimlApiModelKeys = [
   'aiml_deepseek_deepseek_chat',
   'aiml_moonshot_kimi_k2_preview',
 ]
+export const gpt5ApiModelKeys = ['gpt5Api', 'gpt5ApiMini', 'gpt5ApiNano']
 
 export const AlwaysCustomGroups = [
   'ollamaApiModelKeys',
   'customApiModelKeys',
   'azureOpenAiApiModelKeys',
+  'gpt5ApiModelKeys',
 ]
 export const CustomUrlGroups = ['customApiModelKeys']
-export const CustomApiKeyGroups = ['customApiModelKeys']
+export const CustomApiKeyGroups = ['customApiModelKeys', 'gpt5ApiModelKeys']
 export const ModelGroups = {
   chatgptWebModelKeys: {
     value: chatgptWebModelKeys,
@@ -199,6 +201,10 @@ export const ModelGroups = {
   aimlModelKeys: {
     value: aimlApiModelKeys,
     desc: 'AI/ML (API)',
+  },
+  gpt5ApiModelKeys: {
+    value: gpt5ApiModelKeys,
+    desc: 'GPT-5 Code (API)',
   },
   customApiModelKeys: {
     value: customApiModelKeys,
@@ -425,6 +431,10 @@ export const Models = {
     value: 'moonshot/kimi-k2-preview',
     desc: 'AIML (Kimi K2)',
   },
+
+  gpt5Api: { value: 'gpt-5', desc: 'GPT-5 Code (专用于代码问题)' },
+  gpt5ApiMini: { value: 'gpt-5-mini', desc: 'GPT-5 Mini Code (轻量版代码助手)' },
+  gpt5ApiNano: { value: 'gpt-5-nano', desc: 'GPT-5 Nano Code (超轻量代码助手)' },
 }
 
 for (const modelName in Models) {
@@ -499,6 +509,7 @@ export const defaultConfig = {
   maxResponseTokenLength: 2000,
   maxConversationContextLength: 9,
   temperature: 1,
+  reasoningEffort: 2, // 0: minimal, 1: low, 2: medium, 3: high
   customChatGptWebApiUrl: 'https://chatgpt.com',
   customChatGptWebApiPath: '/backend-api/conversation',
   customOpenAiApiUrl: 'https://api.openai.com',
@@ -523,6 +534,7 @@ export const defaultConfig = {
     'chatgptFree35',
     'claude2WebFree',
     'moonshotWebFree',
+    'gpt5Api',
     'ollamaModel',
     'customModel',
     'azureOpenAi',
@@ -657,7 +669,11 @@ export function isUsingGptCompletionApiModel(configOrSession) {
 }
 
 export function isUsingOpenAiApiModel(configOrSession) {
-  return isUsingChatgptApiModel(configOrSession) || isUsingGptCompletionApiModel(configOrSession)
+  return (
+    isUsingChatgptApiModel(configOrSession) ||
+    isUsingGptCompletionApiModel(configOrSession) ||
+    isUsingGpt5ApiModel(configOrSession)
+  )
 }
 
 export function isUsingClaudeApiModel(configOrSession) {
@@ -698,6 +714,10 @@ export function isUsingGithubThirdPartyApiModel(configOrSession) {
 
 export function isUsingCustomModel(configOrSession) {
   return isInApiModeGroup(customApiModelKeys, configOrSession)
+}
+
+export function isUsingGpt5ApiModel(configOrSession) {
+  return isInApiModeGroup(gpt5ApiModelKeys, configOrSession)
 }
 
 /**

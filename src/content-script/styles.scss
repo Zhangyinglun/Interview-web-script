@@ -1408,6 +1408,18 @@
     border-radius: 10px;
     background-color: var(--dragbar-color);
   }
+
+  .reasoning-effort-badge {
+    font-size: 0.7em;
+    padding: 1px 5px;
+    border: 1px solid var(--theme-border-color);
+    border-radius: 4px;
+    margin-right: 8px;
+    color: var(--font-color);
+    text-transform: capitalize;
+    align-self: center;
+    white-space: nowrap;
+  }
 }
 
 @keyframes chatgptbox-pulse {
