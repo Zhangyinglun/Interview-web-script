@@ -38,7 +38,6 @@ import {
   isUsingOpenRouterApiModel,
   isUsingAimlApiModel,
   isUsingDeepSeekApiModel,
-  isUsingGpt5ApiModel,
 } from '../config/index.mjs'
 import '../_locales/i18n'
 import { openUrl } from '../utils/open-url'
@@ -57,7 +56,6 @@ import { generateAnswersWithMoonshotCompletionApi } from '../services/apis/moons
 import { generateAnswersWithMoonshotWebApi } from '../services/apis/moonshot-web.mjs'
 import { isUsingModelName } from '../utils/model-name-convert.mjs'
 import { generateAnswersWithDeepSeekApi } from '../services/apis/deepseek-api.mjs'
-import { generateAnswersWithGpt5Api } from '../services/apis/gpt5-api.mjs'
 
 function setPortProxy(port, proxyTabId) {
   port.proxy = Browser.tabs.connect(proxyTabId)
@@ -162,8 +160,6 @@ async function executeApi(session, port, config) {
     await generateAnswersWithAzureOpenaiApi(port, session.question, session)
   } else if (isUsingGptCompletionApiModel(session)) {
     await generateAnswersWithGptCompletionApi(port, session.question, session, config.apiKey)
-  } else if (isUsingGpt5ApiModel(session)) {
-    await generateAnswersWithGpt5Api(port, session.question, session, config.apiKey)
   } else if (isUsingGithubThirdPartyApiModel(session)) {
     await generateAnswersWithWaylaidwandererApi(port, session.question, session)
   }
