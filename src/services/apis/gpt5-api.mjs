@@ -6,7 +6,15 @@ import { getConversationPairs } from '../../utils/get-conversation-pairs.mjs'
 
 // ===== 配置常量 =====
 const MODEL = 'gpt-5' // 模型名，可改为 gpt-5-mini 等
-const TIMEOUT_MS = 60_000 // 请求超时（毫秒）
+const BASE_TIMEOUT_MS = 300_000 // 基础超时（毫秒）
+
+// 为不同reasoning effort设置不同的超时时间
+const REASONING_EFFORT_TIMEOUTS = {
+  minimal: BASE_TIMEOUT_MS, // 5分钟
+  low: BASE_TIMEOUT_MS * 1.5, // 7.5分钟
+  medium: BASE_TIMEOUT_MS * 2, // 10分钟
+  high: BASE_TIMEOUT_MS * 4, // 20分钟
+}
 
 // ===== 公共：将 Responses API 的结果解析为纯文本 =====
 function extractAnswerFromResponses(data) {
@@ -71,14 +79,18 @@ async function makeGpt5Request(payload, apiKey, config, signal) {
   const apiUrl = config.customOpenAiApiUrl || 'https://api.openai.com'
   const endpoint = `${apiUrl}/v1/responses`
   const reasoningEffortMap = ['minimal', 'low', 'medium', 'high']
+  const currentReasoningEffort = reasoningEffortMap[config.reasoningEffort]
 
   const body = {
     model: config.model || MODEL,
     input: payload.input,
     reasoning: {
-      effort: reasoningEffortMap[config.reasoningEffort],
+      effort: currentReasoningEffort,
     },
   }
+
+  console.log(`GPT-5 API 请求 - Reasoning Effort: ${currentReasoningEffort}`)
+  console.log('请求体:', JSON.stringify(body, null, 2))
 
   const response = await fetch(endpoint, {
     method: 'POST',
@@ -98,9 +110,17 @@ async function makeGpt5Request(payload, apiKey, config, signal) {
     } catch {
       errorData = { message: errorText }
     }
-    throw new Error(
+
+    // 添加更详细的错误信息
+    const error = new Error(
       !isEmpty(errorData) ? JSON.stringify(errorData) : `${response.status} ${response.statusText}`,
     )
+    error.status = response.status
+    error.statusText = response.statusText
+    error.reasoningEffort = currentReasoningEffort
+    error.responseBody = errorData
+
+    throw error
   }
 
   return await response.json()
@@ -112,7 +132,15 @@ function explainError(err, extra = {}) {
   lines.push('【请求失败，已为你分析可能原因】')
 
   // HTTP 层面信息
-  if (typeof extra.status === 'number') {
+  if (extra.isTimeout) {
+    const fallbackTimeoutMs = BASE_TIMEOUT_MS
+    const timeoutMs =
+      typeof extra.timeoutMs === 'number' && extra.timeoutMs > 0
+        ? extra.timeoutMs
+        : fallbackTimeoutMs
+    lines.push(`请求超时：操作超过 ${Math.round(timeoutMs / 1000)} 秒后被中断。`)
+    lines.push('提示：使用 "high" 推理模式时，模型需要更多时间思考，这属于正常现象。')
+  } else if (typeof extra.status === 'number') {
     lines.push(`HTTP 状态码：${extra.status}`)
   }
 
@@ -187,9 +215,16 @@ export async function askGpt5(question, session = { conversationRecords: [] }) {
 
   const payload = await buildRequestPayload(question, session)
 
+  // 根据reasoning effort动态设置超时时间
+  const reasoningEffortMap = ['minimal', 'low', 'medium', 'high']
+  const currentReasoningEffort = reasoningEffortMap[config.reasoningEffort]
+  const timeoutMs = REASONING_EFFORT_TIMEOUTS[currentReasoningEffort] || BASE_TIMEOUT_MS
+
+  console.log(`设置超时时间: ${timeoutMs / 1000}秒 (${currentReasoningEffort} reasoning effort)`)
+
   // 超时控制
   const ac = new AbortController()
-  const timer = setTimeout(() => ac.abort(), TIMEOUT_MS)
+  const timer = setTimeout(() => ac.abort(), timeoutMs)
 
   try {
     const data = await makeGpt5Request(payload, apiKey, config, ac.signal)
@@ -208,9 +243,31 @@ export async function askGpt5(question, session = { conversationRecords: [] }) {
   } catch (err) {
     // fetch/网络/超时等本地异常
     const isAbort = err?.name === 'AbortError'
+
+    // 如果是超时，提供更详细的说明
+    if (isAbort) {
+      return [
+        `【请求超时】操作超过 ${timeoutMs / 1000} 秒后被中断。`,
+        `当前使用 ${currentReasoningEffort} reasoning effort 模式。`,
+        '提示：',
+        '- minimal/low: 快速响应，适合简单问题',
+        '- medium: 平衡速度和思考深度',
+        '- high: 需要更长时间深度思考，请耐心等待',
+        '',
+        '建议：',
+        '1. 检查网络连接是否稳定',
+        '2. 确认API配额是否充足',
+        '3. 如果问题简单，可尝试降低reasoning effort级别',
+        '4. 复杂问题建议使用high模式，但需要等待更长时间',
+      ].join('\n')
+    }
+
     return explainError(err, {
-      status: isAbort ? `本地超时（>${TIMEOUT_MS}ms）` : undefined,
+      isTimeout: isAbort,
       rawBody: String(err?.message || err),
+      reasoningEffort: currentReasoningEffort,
+      status: err.status,
+      responseBody: err.responseBody,
     })
   } finally {
     clearTimeout(timer)
@@ -239,6 +296,11 @@ export async function generateAnswersWithGpt5Api(port, question, session, apiKey
   const reasoningEffortMap = ['minimal', 'low', 'medium', 'high']
   const reasoningEffort = reasoningEffortMap[config.reasoningEffort]
 
+  // 根据reasoning effort设置超时
+  const timeoutMs = REASONING_EFFORT_TIMEOUTS[reasoningEffort] || BASE_TIMEOUT_MS
+
+  console.log(`GPT-5 API 调用 - Reasoning Effort: ${reasoningEffort}, 超时: ${timeoutMs / 1000}秒`)
+
   const finish = () => {
     const separator = ':$$%%^^'
     const displayQuestion = question.includes(separator)
@@ -257,6 +319,13 @@ export async function generateAnswersWithGpt5Api(port, question, session, apiKey
     }
   }
 
+  // 启动时（仅 GPT-5）向前端发送本次请求的超时与开始时间，便于显示倒计时
+  try {
+    port.postMessage({ meta: 'gpt5_timeout_info', timeoutMs, startedAt: Date.now() })
+  } catch (e) {
+    // ignore
+  }
+
   try {
     const data = await makeGpt5Request(payload, apiKey, config, controller.signal)
     answer = extractAnswerFromResponses(data)
@@ -272,7 +341,29 @@ export async function generateAnswersWithGpt5Api(port, question, session, apiKey
     cleanupListeners()
 
     if (error.name === 'AbortError') {
-      console.debug('Request aborted')
+      console.debug('Request aborted due to timeout')
+      const errorMessage = [
+        `【请求超时】操作超过 ${timeoutMs / 1000} 秒后被中断。`,
+        `当前使用 ${reasoningEffort} reasoning effort 模式。`,
+        '',
+        '可能原因：',
+        '1. 网络连接不稳定',
+        '2. API响应时间过长',
+        '3. 服务器负载过高',
+        '',
+        '建议：',
+        '1. 检查网络连接',
+        '2. 稍后重试',
+        '3. 如果问题简单，可降低reasoning effort级别',
+      ].join('\n')
+
+      port.postMessage({
+        answer: errorMessage,
+        done: false,
+        session: null,
+      })
+      pushRecord(session, question, errorMessage, 'Error')
+      port.postMessage({ answer: null, done: true, session: session })
       return
     }
 
@@ -282,6 +373,8 @@ export async function generateAnswersWithGpt5Api(port, question, session, apiKey
     const errorMessage = explainError(error, {
       status: error.status,
       rawBody: error.message,
+      reasoningEffort: reasoningEffort,
+      responseBody: error.responseBody,
     })
 
     port.postMessage({

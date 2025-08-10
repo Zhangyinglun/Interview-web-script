@@ -71,6 +71,8 @@ function ConversationCard(props) {
    */
   const [conversationItemData, setConversationItemData] = useState([])
   const config = useConfig()
+  const [waitInfo, setWaitInfo] = useState(null) // { timeoutMs, startedAt }
+  const countdownRef = useRef(null)
 
   useLayoutEffect(() => {
     if (session.conversationRecords.length === 0) {
@@ -132,6 +134,26 @@ function ConversationCard(props) {
     config.ollamaModelName,
   ])
 
+  const formatMMSS = (ms) => {
+    const s = Math.max(0, Math.ceil(ms / 1000))
+    const mm = String(Math.floor(s / 60)).padStart(2, '0')
+    const ss = String(s % 60).padStart(2, '0')
+    return `${mm}:${ss}`
+  }
+
+  const setLoadingBanner = (html) =>
+    setConversationItemData((old) => {
+      const copy = [...old]
+      const index = findLastIndex(copy, (v) => v.type === 'answer' || v.type === 'error')
+      if (index === -1) return old
+      const last = copy[index]
+      if (last.type === 'answer' && last.content.includes('gpt-loading')) {
+        copy[index] = new ConversationItemData('answer', html, last.done)
+        return copy
+      }
+      return old
+    })
+
   /**
    * @param {string} value
    * @param {boolean} appended
@@ -153,6 +175,10 @@ function ConversationCard(props) {
   }
 
   const portMessageListener = (msg) => {
+    // 仅 GPT-5：接收后台透出的倒计时启动信息
+    if (msg.meta === 'gpt5_timeout_info' && msg.timeoutMs && msg.startedAt) {
+      setWaitInfo({ timeoutMs: msg.timeoutMs, startedAt: msg.startedAt })
+    }
     if (msg.answer) {
       updateAnswer(msg.answer, false, 'answer')
     }
@@ -163,6 +189,11 @@ function ConversationCard(props) {
     if (msg.done) {
       updateAnswer('', true, 'answer', true)
       setIsReady(true)
+      setWaitInfo(null)
+      if (countdownRef.current) {
+        clearInterval(countdownRef.current)
+        countdownRef.current = null
+      }
     }
     if (msg.error) {
       switch (msg.error) {
@@ -215,6 +246,11 @@ function ConversationCard(props) {
         }
       }
       setIsReady(true)
+      setWaitInfo(null)
+      if (countdownRef.current) {
+        clearInterval(countdownRef.current)
+        countdownRef.current = null
+      }
     }
   }
 
@@ -311,6 +347,36 @@ function ConversationCard(props) {
       }
     }
   }, [conversationItemData])
+
+  // 超过3分钟后，将“等待响应...”替换为“连接状态 + 剩余超时倒计时”（仅在收到 GPT-5 启动信号后生效）
+  useEffect(() => {
+    if (!waitInfo) return
+    if (countdownRef.current) {
+      clearInterval(countdownRef.current)
+      countdownRef.current = null
+    }
+    const { startedAt, timeoutMs = 300000 } = waitInfo
+    countdownRef.current = setInterval(() => {
+      const elapsed = Date.now() - startedAt
+      if (elapsed >= 180000) {
+        const remaining = Math.max(0, timeoutMs - elapsed)
+        const html = `<p class="gpt-loading">${t('Connection status')}: ${t(
+          'Request sent, waiting for server response',
+        )} · ${t('Time remaining')}: ${formatMMSS(remaining)}</p>`
+        setLoadingBanner(html)
+      }
+      if (elapsed >= timeoutMs) {
+        clearInterval(countdownRef.current)
+        countdownRef.current = null
+      }
+    }, 1000)
+    return () => {
+      if (countdownRef.current) {
+        clearInterval(countdownRef.current)
+        countdownRef.current = null
+      }
+    }
+  }, [waitInfo, t])
 
   const getRetryFn = (session) => async () => {
     updateAnswer(`<p class="gpt-loading">${t('Waiting for response...')}</p>`, false, 'answer')
