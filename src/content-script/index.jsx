@@ -32,6 +32,61 @@ import { getChatGptAccessToken, registerPortListener } from '../services/wrapper
 import { generateAnswersWithChatgptWebApi } from '../services/apis/chatgpt-web.mjs'
 import WebJumpBackNotification from '../components/WebJumpBackNotification'
 
+// One-click (full-page) configuration
+// 预设提示词：点击悬浮按钮时，将与整页内容拼接后直接发送
+const ONE_CLICK_PRESET_PROMPT_TEXT = `角色：你是资深算法工程师与 LeetCode 题解专家，目标是最大化通过率与效率。
+语言：仅使用 Java（JDK 标准库），可 import java.util.*，不得使用第三方库。
+实现：严格在题目给定的类/方法内完成；不修改函数名、参数、返回类型与可见性；可写私有辅助方法/内部类；禁止全局变量与任何 I/O（含 System.in/println）；不写测试或说明。
+注释：代码区内每一行都写精炼中文行内注释（使用 //）。
+输入来源：原始输入可能含网页杂讯；仅抽取 LeetCode 题面与给定函数（若有），其余全部忽略。
+目标：产出面试友好的、正确且结构化的解法，尽量达到 O(n) 或 O(n log n)，并覆盖边界与正确性要点。
+策略（内部思考，不外显）：优先最优复杂度；覆盖空/单元素/重复/极值/溢出/有向无向/权重/字符串等；选用合适范式（双指针、滑窗、哈希、排序、二分、单调栈/队列、堆、并查集、字典树、区间/差分、前缀和、位运算、BFS/DFS/拓扑、树/图 DP、状态压缩）；尽量迭代，必要剪枝与早返回；题意允许时可原地修改。
+输出结构（严格按以下标题与顺序，全部中文；每节都要有内容，无则写“无”；除这 10 节外不得出现其他文字）
+Clarify
+Assumptions
+Input & Output
+Corner Cases
+High Level
+Data Structure
+Middle Level
+Code (Java) —— 仅一个 java 代码块，代码每行中文注释；不得包含测试/断言/打印/任何 I/O
+Time Complexity & Space Complexity
+Checklist`
+
+// 采集模式：无选择文本时从页面获取的内容类型
+// 可选: 'allTextVisible' | 'allTextAll' | 'allHtml' | 'coreText'
+// - allTextVisible: 仅可见文本（document.body.innerText）
+// - allTextAll: 全部文本（包含隐藏/脚本，document.documentElement.textContent）
+// - allHtml: 完整HTML（document.documentElement.outerHTML）
+// - coreText: 旧的“主内容提取”逻辑（getCoreContentText）
+const ONE_CLICK_CAPTURE_MODE = 'allTextVisible'
+
+function getPageContentByMode(mode = ONE_CLICK_CAPTURE_MODE) {
+  try {
+    switch (mode) {
+      case 'allHtml':
+        return document.documentElement.outerHTML
+      case 'allTextAll':
+        return document.documentElement.textContent
+      case 'coreText':
+        return getCoreContentText()
+      case 'allTextVisible':
+      default:
+        return document.body.innerText
+    }
+  } catch (e) {
+    console.warn('getPageContentByMode error, fallback to coreText', e)
+    try {
+      return getCoreContentText()
+    } catch (_) {
+      return document.body?.innerText || ''
+    }
+  }
+}
+
+/* One-click preset prompt: edit this to your needs.
+   It will be concatenated with the full page content and sent directly. */
+
 /**
  * @param {string} siteName
  * @param {SiteConfig} siteConfig
@@ -211,19 +266,42 @@ const createPersistentToolbar = async () => {
     let isPageContent = false
 
     if (!selection) {
-      // If no text is selected, get the entire page content
-      content = getCoreContentText()
+      // If no text is selected, get the page content by configured mode
+      content = getPageContentByMode()
       isPageContent = true
     }
 
     if (content) {
-      // Create toolbar container near the persistent button
+      // Build one-click prompt: language preference + preset + full content
+      // Note: intentionally not cropping here to send full content as requested.
+      const preferred = await getPreferredLanguage()
+      const prefix = `Reply in ${preferred}.\n`
+      const prompt = `${prefix}${ONE_CLICK_PRESET_PROMPT_TEXT}\n\n${content}`
+
+      // Create toolbar container near the persistent button and open conversation directly
       const toolbarPosition = {
         x: persistentToolbarContainer.offsetLeft - 300,
         y: persistentToolbarContainer.offsetTop - 200,
       }
-      toolbarContainer = createElementAtPosition(toolbarPosition.x, toolbarPosition.y)
-      await createSelectionTools(toolbarContainer, content, isPageContent)
+      const container = createElementAtPosition(toolbarPosition.x, toolbarPosition.y)
+      container.className = 'chatgptbox-toolbar-container-not-queryable'
+
+      render(
+        <FloatingToolbar
+          session={initSession({
+            modelName: userConfig.modelName,
+            apiMode: userConfig.apiMode,
+            extraCustomModelName: userConfig.customModelName,
+          })}
+          selection={isPageContent ? '' : content}
+          container={container}
+          dockable={false}
+          triggered={true}
+          closeable={true}
+          prompt={prompt}
+        />,
+        container,
+      )
     }
   }
 

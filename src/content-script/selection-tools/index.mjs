@@ -33,7 +33,7 @@ const createGenPrompt =
       fullMessage += ` If the text is already in ${preferredLanguage}, translate it into English instead following the same requirements. Only provide the translated result.`
     }
     const prefix = includeLanguagePrefix ? `Reply in ${preferredLanguage}.` : ''
-    return `${prefix}${fullMessage}:$$%%^^${selection}`
+    return `${prefix}${fullMessage}\n\n${selection}`
   }
 
 export const config = {

@@ -3,7 +3,7 @@ import { defaultConfig, getPreferredLanguageKey, getUserConfig } from '../config
 import { changeLanguage, t } from 'i18next'
 import { config as menuConfig } from '../content-script/menu-tools/index.mjs'
 
-const menuId = 'ChatGPTBox-Menu'
+const menuId = 'MSRouter-Menu'
 const onClickMenu = (info, tab) => {
   Browser.tabs.query({ active: true, currentWindow: true }).then((tabs) => {
     const currentTab = tabs[0]
@@ -44,7 +44,7 @@ export function refreshMenu() {
     })
     Browser.contextMenus.create({
       id: menuId,
-      title: 'ChatGPTBox',
+      title: 'MSRouter',
       contexts: ['all'],
     })
 

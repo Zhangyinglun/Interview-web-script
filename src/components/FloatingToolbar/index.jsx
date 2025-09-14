@@ -7,7 +7,6 @@ import Draggable from 'react-draggable'
 import { useClampWindowSize } from '../../hooks/use-clamp-window-size'
 import { useTranslation } from 'react-i18next'
 import { useConfig } from '../../hooks/use-config.mjs'
-import { ChatText } from 'react-bootstrap-icons'
 
 // const logo = Browser.runtime.getURL('logo.png')
 
@@ -58,21 +57,28 @@ function FloatingToolbar(props) {
           className="chatgptbox-persistent-button"
           onClick={props.onToolbarClick}
           style={{
-            width: '50px',
-            height: '50px',
-            borderRadius: '50%',
-            backgroundColor: '#007bff',
+            width: '20px',
+            height: '20px',
+            borderRadius: '4px',
+            backgroundColor: 'transparent',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             cursor: 'pointer',
-            boxShadow: '0 2px 10px rgba(0,0,0,0.2)',
-            transition: 'transform 0.2s',
+            boxShadow: 'none',
+            border: 'none',
           }}
-          onMouseEnter={(e) => (e.target.style.transform = 'scale(1.1)')}
-          onMouseLeave={(e) => (e.target.style.transform = 'scale(1)')}
         >
-          <ChatText size={24} color="white" />
+          <div
+            style={{
+              width: '4px',
+              height: '4px',
+              borderRadius: '50%',
+              backgroundColor: '#000',
+              opacity: 0.85,
+              pointerEvents: 'none',
+            }}
+          />
         </div>
       </div>
     )
@@ -161,11 +167,7 @@ function FloatingToolbar(props) {
             props.container.style.position = 'fixed'
             setPosition(p)
             const generatedPrompt = await genPrompt(selection)
-            // Add a prefix if this is page content
-            const finalPrompt = props.isPageContent
-              ? `Analyze the following webpage content:\n${generatedPrompt}`
-              : generatedPrompt
-            setPrompt(finalPrompt)
+            setPrompt(generatedPrompt)
             setTriggered(true)
           },
         }),
