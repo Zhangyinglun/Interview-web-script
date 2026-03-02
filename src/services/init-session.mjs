@@ -14,21 +14,6 @@ import { t } from 'i18next'
  * @property {string|null} modelName
  * @property {boolean|null} autoClean
  * @property {boolean} isRetry
- * @property {string|null} conversationId - chatGPT web mode
- * @property {string|null} messageId - chatGPT web mode
- * @property {string|null} parentMessageId - chatGPT web mode
- * @property {string|null} wsRequestId - chatGPT web mode
- * @property {string|null} bingWeb_encryptedConversationSignature
- * @property {string|null} bingWeb_conversationId
- * @property {string|null} bingWeb_clientId
- * @property {string|null} bingWeb_invocationId
- * @property {string|null} bingWeb_jailbreakConversationId
- * @property {string|null} bingWeb_parentMessageId
- * @property {Object|null} bingWeb_jailbreakConversationCache
- * @property {number|null} poe_chatId
- * @property {object|null} bard_conversationObj
- * @property {object|null} claude_conversation
- * @property {object|null} moonshot_conversation
  */
 /**
  * @param {string|null} question
@@ -72,33 +57,5 @@ export function initSession({
 
     autoClean,
     isRetry: false,
-
-    // chatgpt-web
-    conversationId: null,
-    messageId: null,
-    parentMessageId: null,
-    wsRequestId: null,
-
-    // bing
-    bingWeb_encryptedConversationSignature: null,
-    bingWeb_conversationId: null,
-    bingWeb_clientId: null,
-    bingWeb_invocationId: null,
-
-    // bing sydney
-    bingWeb_jailbreakConversationId: null,
-    bingWeb_parentMessageId: null,
-    bingWeb_jailbreakConversationCache: null,
-
-    // poe
-    poe_chatId: null,
-
-    // bard
-    bard_conversationObj: null,
-
-    // claude.ai
-    claude_conversation: null,
-    // kimi.com
-    moonshot_conversation: null,
   }
 }

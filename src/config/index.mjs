@@ -38,11 +38,6 @@ export const openRouterApiModelKeys = [
   'openRouter_deepseek_deepseek_chat_v3_0324_free',
 ]
 
-// Kept for Phase 8 cleanup (bingWebModelKeys still referenced by wrappers.mjs and ConversationCard via isUsingBingWebModel)
-const bingWebModelKeys = ['bingFree4', 'bingFreeSydney']
-// Kept for Phase 8 cleanup (claudeWebModelKeys still referenced by wrappers.mjs via isUsingClaudeWebModel)
-const claudeWebModelKeys = ['claude2WebFree']
-
 // Kept for Phase 8 cleanup (still referenced by GeneralPart.jsx via isUsing* functions)
 const chatgptApiModelKeys = [
   'chatgptApi35',
@@ -103,14 +98,11 @@ const aimlApiModelKeys = [
   'aiml_moonshot_kimi_k2_preview',
 ]
 
-// Kept for Phase 8 cleanup (still referenced by ApiModes.jsx)
 export const AlwaysCustomGroups = [
   'ollamaApiModelKeys',
   'customApiModelKeys',
   'azureOpenAiApiModelKeys',
 ]
-export const CustomUrlGroups = ['customApiModelKeys']
-export const CustomApiKeyGroups = ['customApiModelKeys']
 
 // Kept for Phase 8 cleanup (still referenced by ApiModes.jsx and model-name-convert.mjs)
 export const ModelGroups = {
@@ -129,10 +121,6 @@ export const ModelGroups = {
  * @type {Object.<string,Model>}
  */
 export const Models = {
-  // Bing (kept for Phase 8 — wrappers.mjs and ConversationCard still reference bingFree4/bingFreeSydney)
-  bingFree4: { value: '', desc: 'Bing (Web, GPT-4)' },
-  bingFreeSydney: { value: '', desc: 'Bing (Web, GPT-4, Sydney)' },
-
   // OpenRouter
   openRouter_anthropic_claude_sonnet4: {
     value: 'anthropic/claude-sonnet-4',
@@ -219,19 +207,10 @@ export function getNavigatorLanguage() {
   return navigator.language.substring(0, 2)
 }
 
-// Kept for Phase 8 cleanup (still referenced by wrappers.mjs and ConversationCard)
-export function isUsingBingWebModel(configOrSession) {
-  return isInApiModeGroup(bingWebModelKeys, configOrSession)
-}
-
 // Kept for Phase 8 cleanup (still referenced by GeneralPart.jsx)
-export function isUsingMultiModeModel(configOrSession) {
-  return isInApiModeGroup(bingWebModelKeys, configOrSession)
-}
-
-// Kept for Phase 8 cleanup (still referenced by wrappers.mjs)
-export function isUsingClaudeWebModel(configOrSession) {
-  return isInApiModeGroup(claudeWebModelKeys, configOrSession)
+// eslint-disable-next-line no-unused-vars
+export function isUsingMultiModeModel(_configOrSession) {
+  return false
 }
 
 // Kept for Phase 8 cleanup (still referenced by GeneralPart.jsx)
@@ -319,20 +298,4 @@ export async function setUserConfig(value) {
   await Browser.storage.local.set(value)
 }
 
-// Kept for Phase 8 cleanup (still referenced by wrappers.mjs)
-export async function setAccessToken(accessToken) {
-  await setUserConfig({ accessToken, tokenSavedOn: Date.now() })
-}
-
-const TOKEN_DURATION = 30 * 24 * 3600 * 1000
-
-// Kept for Phase 8 cleanup (still referenced by wrappers.mjs)
-export async function clearOldAccessToken() {
-  const duration = Date.now() - (await getUserConfig()).tokenSavedOn
-  if (duration > TOKEN_DURATION) {
-    await setAccessToken('')
-  }
-}
-
-// Kept for Phase 8 cleanup (still referenced by model-name-convert.mjs via isUsingModelName)
 export { isUsingModelName }
