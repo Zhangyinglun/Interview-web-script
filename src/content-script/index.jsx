@@ -9,6 +9,8 @@ import '../_locales/i18n-react'
 import { changeLanguage } from 'i18next'
 import { initSession } from '../services/init-session.mjs'
 import { getPreferredLanguage } from '../config/language.mjs'
+import { buildPromptText } from '../services/custom-prompts.mjs'
+import { PromptSelector } from '../components/PromptSelector'
 
 // 采集模式：无选择文本时从页面获取的内容类型
 // 可选: 'allTextVisible' | 'allTextAll' | 'allHtml' | 'coreText'
@@ -68,7 +70,6 @@ const createSelectionTools = async (toolbarContainer, selection, isPageContent =
 }
 
 const createPersistentToolbar = async () => {
-  // Create a persistent floating button
   const position = { x: window.innerWidth - 80, y: window.innerHeight - 100 }
   persistentToolbarContainer = createElementAtPosition(position.x, position.y)
   persistentToolbarContainer.className = 'chatgptbox-persistent-toolbar'
@@ -77,10 +78,17 @@ const createPersistentToolbar = async () => {
 
   const userConfig = await getUserConfig()
 
-  // Check if there's selected text and show toolbar directly
-  const handleToolbarClick = async () => {
-    // Remove any existing toolbars first
-    document.querySelectorAll('.chatgptbox-toolbar-container').forEach((e) => e.remove())
+  let promptSelectorContainer = null
+
+  const closePromptSelector = () => {
+    if (promptSelectorContainer) {
+      promptSelectorContainer.remove()
+      promptSelectorContainer = null
+    }
+  }
+
+  const handlePromptSelect = async (selectedPrompt) => {
+    closePromptSelector()
 
     const selection = window
       .getSelection()
@@ -90,45 +98,67 @@ const createPersistentToolbar = async () => {
     let content = selection
     let isPageContent = false
 
-    if (!selection) {
-      // If no text is selected, get the page content by configured mode
+    if (!content) {
       content = getPageContentByMode()
       isPageContent = true
     }
 
-    if (content) {
-      // Build one-click prompt: language preference + preset + full content
-      // Note: intentionally not cropping here to send full content as requested.
-      const preferred = await getPreferredLanguage()
-      const prefix = `Reply in ${preferred}.\n`
-      const promptText = '请分析以下内容：'
-      const prompt = `${prefix}${promptText}\n\n${content}`
+    if (!content) return
 
-      // Create toolbar container near the persistent button and open conversation directly
-      const toolbarPosition = {
-        x: persistentToolbarContainer.offsetLeft - 300,
-        y: persistentToolbarContainer.offsetTop - 200,
-      }
-      const container = createElementAtPosition(toolbarPosition.x, toolbarPosition.y)
-      container.className = 'chatgptbox-toolbar-container-not-queryable'
+    const preferred = await getPreferredLanguage()
+    const promptText = buildPromptText(selectedPrompt.prompt, content, preferred)
 
-      render(
-        <FloatingToolbar
-          session={initSession({
-            modelName: userConfig.modelName,
-            apiMode: userConfig.apiMode,
-            extraCustomModelName: userConfig.customModelName,
-          })}
-          selection={isPageContent ? '' : content}
-          container={container}
-          dockable={false}
-          triggered={true}
-          closeable={true}
-          prompt={prompt}
-        />,
-        container,
-      )
+    document.querySelectorAll('.chatgptbox-toolbar-container').forEach((e) => e.remove())
+
+    const toolbarPosition = {
+      x: Math.max(20, persistentToolbarContainer.offsetLeft - 320),
+      y: Math.max(20, persistentToolbarContainer.offsetTop - 220),
     }
+    const container = createElementAtPosition(toolbarPosition.x, toolbarPosition.y)
+    container.className = 'chatgptbox-toolbar-container-not-queryable'
+
+    const freshConfig = await getUserConfig()
+    render(
+      <FloatingToolbar
+        session={initSession({
+          modelName: freshConfig.modelName,
+          apiMode: freshConfig.apiMode,
+          extraCustomModelName: freshConfig.customModelName,
+        })}
+        selection={isPageContent ? '' : content}
+        container={container}
+        dockable={false}
+        triggered={true}
+        closeable={true}
+        prompt={promptText}
+      />,
+      container,
+    )
+  }
+
+  const handleToolbarClick = async () => {
+    if (promptSelectorContainer) {
+      closePromptSelector()
+      return
+    }
+
+    document.querySelectorAll('.chatgptbox-toolbar-container').forEach((e) => e.remove())
+
+    promptSelectorContainer = document.createElement('div')
+    document.body.appendChild(promptSelectorContainer)
+
+    const btnRect = persistentToolbarContainer.getBoundingClientRect()
+    const selectorX = Math.max(20, btnRect.left - 200)
+    const selectorY = Math.max(20, btnRect.top - 200)
+    promptSelectorContainer.style.position = 'fixed'
+    promptSelectorContainer.style.left = `${selectorX}px`
+    promptSelectorContainer.style.top = `${selectorY}px`
+    promptSelectorContainer.style.zIndex = '10001'
+
+    render(
+      <PromptSelector onSelect={handlePromptSelect} onClose={closePromptSelector} />,
+      promptSelectorContainer,
+    )
   }
 
   render(
