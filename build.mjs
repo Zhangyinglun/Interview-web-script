@@ -18,7 +18,7 @@ async function deleteOldDir() {
   await fs.rm(outdir, { recursive: true, force: true })
 }
 
-async function runWebpack(isWithoutKatex, isWithoutTiktoken, minimal, callback) {
+async function runWebpack(isWithoutKatex, minimal, callback) {
   const shared = [
     'preact',
     'webextension-polyfill',
@@ -306,14 +306,12 @@ async function build() {
     await runWebpack(
       true,
       true,
-      true,
       generateWebpackCallback(() => finishOutput('')),
     )
     await new Promise((r) => setTimeout(r, 5000))
     return
   }
   await runWebpack(
-    false,
     false,
     false,
     generateWebpackCallback(() => finishOutput('')),
