@@ -9,6 +9,8 @@ on:
     paths:
       - "src/**"
       - "build.mjs"
+      - "vitest.config.mjs"
+      - "test/**"
 
 jobs:
   tests:
@@ -21,4 +23,5 @@ jobs:
           node-version: 20
       - run: npm ci
       - run: npm run lint
+      - run: npm test
       - run: npm run build
