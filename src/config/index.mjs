@@ -1,31 +1,10 @@
 import { defaults } from 'lodash-es'
 import Browser from 'webextension-polyfill'
-import {
-  isInApiModeGroup,
-  isUsingModelName,
-  modelNameToDesc,
-} from '../utils/model-name-convert.mjs'
-import { t } from 'i18next'
 
 export const ThemeMode = {
   light: 'Light',
   dark: 'Dark',
   auto: 'Auto',
-}
-
-// Kept for Phase 8 cleanup (still referenced by GeneralPart.jsx)
-export const TriggerMode = {
-  always: 'Always',
-  questionMark: 'When query ends with question mark (?)',
-  manually: 'Manually',
-}
-
-// Kept for Phase 8 cleanup (still referenced by GeneralPart.jsx and model-name-convert.mjs)
-export const ModelMode = {
-  balanced: 'Balanced',
-  creative: 'Creative',
-  precise: 'Precise',
-  fast: 'Fast',
 }
 
 export const openRouterApiModelKeys = [
@@ -36,81 +15,9 @@ export const openRouterApiModelKeys = [
   'openRouter_openai_o3',
   'openRouter_openai_gpt_4_1_mini',
   'openRouter_deepseek_deepseek_chat_v3_0324_free',
+  'openRouter_openai_codex_5_3',
+  'openRouter_anthropic_claude_opus_4_6',
 ]
-
-// Kept for Phase 8 cleanup (still referenced by GeneralPart.jsx via isUsing* functions)
-const chatgptApiModelKeys = [
-  'chatgptApi35',
-  'chatgptApi35_16k',
-  'chatgptApi35_1106',
-  'chatgptApi35_0125',
-  'chatgptApi4o_128k',
-  'chatgptApi4oLatest',
-  'chatgptApi4oMini',
-  'chatgptApi4_8k',
-  'chatgptApi4_8k_0613',
-  'chatgptApi4_32k',
-  'chatgptApi4_32k_0613',
-  'chatgptApi4_128k',
-  'chatgptApi4_128k_preview',
-  'chatgptApi4_128k_1106_preview',
-  'chatgptApi4_128k_0125_preview',
-  'chatgptApi4_1',
-  'chatgptApi4_1_mini',
-  'chatgptApi4_1_nano',
-]
-const gptApiModelKeys = ['gptApiInstruct', 'gptApiDavinci']
-const customApiModelKeys = ['customModel']
-const ollamaApiModelKeys = ['ollamaModel']
-const azureOpenAiApiModelKeys = ['azureOpenAi']
-const claudeApiModelKeys = [
-  'claude12Api',
-  'claude2Api',
-  'claude21Api',
-  'claude3HaikuApi',
-  'claude3SonnetApi',
-  'claude3OpusApi',
-  'claude35SonnetApi',
-  'claude35HaikuApi',
-  'claude37SonnetApi',
-  'claudeOpus4Api',
-  'claudeSonnet4Api',
-]
-const chatglmApiModelKeys = ['chatglmTurbo', 'chatglm4', 'chatglmEmohaa', 'chatglmCharGLM3']
-const githubThirdPartyApiModelKeys = ['waylaidwandererApi']
-const moonshotApiModelKeys = [
-  'moonshot_k2',
-  'moonshot_kimi_latest',
-  'moonshot_v1_8k',
-  'moonshot_v1_32k',
-  'moonshot_v1_128k',
-]
-const deepSeekApiModelKeys = ['deepseek_chat', 'deepseek_reasoner']
-const aimlApiModelKeys = [
-  'aiml_anthropic_claude_opus_4',
-  'aiml_anthropic_claude_sonnet_4',
-  'aiml_claude_3_7_sonnet_20250219',
-  'aiml_google_gemini_2_5_pro_preview_05_06',
-  'aiml_google_gemini_2_5_flash_preview',
-  'aiml_openai_o3_2025_04_16',
-  'aiml_openai_gpt_4_1_2025_04_14',
-  'aiml_deepseek_deepseek_chat',
-  'aiml_moonshot_kimi_k2_preview',
-]
-
-export const AlwaysCustomGroups = [
-  'ollamaApiModelKeys',
-  'customApiModelKeys',
-  'azureOpenAiApiModelKeys',
-]
-
-// Kept for Phase 8 cleanup (still referenced by ApiModes.jsx and model-name-convert.mjs)
-export const ModelGroups = {
-  openRouterApiModelKeys: {
-    value: openRouterApiModelKeys,
-    desc: 'OpenRouter (API)',
-  },
-}
 
 /**
  * @typedef {object} Model
@@ -150,17 +57,14 @@ export const Models = {
     value: 'deepseek/deepseek-chat-v3-0324:free',
     desc: 'OpenRouter (DeepSeek Chat v3 Free)',
   },
-}
-
-for (const modelName in Models) {
-  if (isUsingMultiModeModel({ modelName }))
-    for (const mode in ModelMode) {
-      const key = `${modelName}-${mode}`
-      Models[key] = {
-        value: mode,
-        desc: modelNameToDesc(key, t),
-      }
-    }
+  openRouter_openai_codex_5_3: {
+    value: 'openai/codex-5.3',
+    desc: 'OpenRouter (Codex 5.3)',
+  },
+  openRouter_anthropic_claude_opus_4_6: {
+    value: 'anthropic/claude-opus-4.6',
+    desc: 'OpenRouter (Claude Opus 4.6)',
+  },
 }
 
 /**
@@ -172,7 +76,6 @@ export const defaultConfig = {
   themeMode: 'auto',
   /** @type {keyof Models}*/
   modelName: 'openRouter_anthropic_claude_sonnet4',
-  apiMode: null,
 
   preferredLanguage: getNavigatorLanguage(),
 
@@ -183,6 +86,9 @@ export const defaultConfig = {
   maxResponseTokenLength: 2000,
   maxConversationContextLength: 9,
   temperature: 1,
+  customModelIds: [],
+  hiddenPresetModelKeys: [],
+  reasoningEffort: 2,
 
   // 自定义提示词
   customPrompts: [],
@@ -198,81 +104,12 @@ export const defaultConfig = {
 
   // unchangeable
   userLanguage: getNavigatorLanguage(),
-  apiModes: Object.keys(Models),
 }
 
 export function getNavigatorLanguage() {
   const l = navigator.language.toLowerCase()
   if (['zh-hk', 'zh-mo', 'zh-tw', 'zh-cht', 'zh-hant'].includes(l)) return 'zhHant'
   return navigator.language.substring(0, 2)
-}
-
-// Kept for Phase 8 cleanup (still referenced by GeneralPart.jsx)
-// eslint-disable-next-line no-unused-vars
-export function isUsingMultiModeModel(_configOrSession) {
-  return false
-}
-
-// Kept for Phase 8 cleanup (still referenced by GeneralPart.jsx)
-export function isUsingOpenAiApiModel(configOrSession) {
-  return isUsingChatgptApiModel(configOrSession) || isUsingGptCompletionApiModel(configOrSession)
-}
-
-function isUsingChatgptApiModel(configOrSession) {
-  return isInApiModeGroup(chatgptApiModelKeys, configOrSession)
-}
-
-function isUsingGptCompletionApiModel(configOrSession) {
-  return isInApiModeGroup(gptApiModelKeys, configOrSession)
-}
-
-// Kept for Phase 8 cleanup (still referenced by GeneralPart.jsx)
-export function isUsingClaudeApiModel(configOrSession) {
-  return isInApiModeGroup(claudeApiModelKeys, configOrSession)
-}
-
-// Kept for Phase 8 cleanup (still referenced by GeneralPart.jsx)
-export function isUsingMoonshotApiModel(configOrSession) {
-  return isInApiModeGroup(moonshotApiModelKeys, configOrSession)
-}
-
-// Kept for Phase 8 cleanup (still referenced by GeneralPart.jsx)
-export function isUsingDeepSeekApiModel(configOrSession) {
-  return isInApiModeGroup(deepSeekApiModelKeys, configOrSession)
-}
-
-export function isUsingOpenRouterApiModel(configOrSession) {
-  return isInApiModeGroup(openRouterApiModelKeys, configOrSession)
-}
-
-// Kept for Phase 8 cleanup (still referenced by GeneralPart.jsx)
-export function isUsingAimlApiModel(configOrSession) {
-  return isInApiModeGroup(aimlApiModelKeys, configOrSession)
-}
-
-// Kept for Phase 8 cleanup (still referenced by GeneralPart.jsx)
-export function isUsingChatGLMApiModel(configOrSession) {
-  return isInApiModeGroup(chatglmApiModelKeys, configOrSession)
-}
-
-// Kept for Phase 8 cleanup (still referenced by GeneralPart.jsx)
-export function isUsingOllamaApiModel(configOrSession) {
-  return isInApiModeGroup(ollamaApiModelKeys, configOrSession)
-}
-
-// Kept for Phase 8 cleanup (still referenced by GeneralPart.jsx)
-export function isUsingAzureOpenAiApiModel(configOrSession) {
-  return isInApiModeGroup(azureOpenAiApiModelKeys, configOrSession)
-}
-
-// Kept for Phase 8 cleanup (still referenced by GeneralPart.jsx)
-export function isUsingGithubThirdPartyApiModel(configOrSession) {
-  return isInApiModeGroup(githubThirdPartyApiModelKeys, configOrSession)
-}
-
-// Kept for Phase 8 cleanup (still referenced by GeneralPart.jsx)
-export function isUsingCustomModel(configOrSession) {
-  return isInApiModeGroup(customApiModelKeys, configOrSession)
 }
 
 export async function getPreferredLanguageKey() {
@@ -297,5 +134,3 @@ export async function getUserConfig() {
 export async function setUserConfig(value) {
   await Browser.storage.local.set(value)
 }
-
-export { isUsingModelName }
