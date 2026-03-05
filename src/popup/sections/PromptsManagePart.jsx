@@ -49,96 +49,72 @@ export function PromptsManagePart() {
   }
 
   return (
-    <div style={{ padding: '8px' }}>
-      <div
-        style={{
-          marginBottom: '8px',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-        }}
-      >
+    <div className="prompts-container">
+      <div className="prompts-header">
         <strong>提示词管理</strong>
-        <button onClick={() => setIsAdding(true)} style={{ fontSize: '12px' }}>
+        <button className="btn-sm btn-sm--accent" onClick={() => setIsAdding(true)}>
           + 新增
         </button>
       </div>
 
       {isAdding && (
-        <div
-          style={{
-            marginBottom: '8px',
-            padding: '8px',
-            border: '1px solid #ddd',
-            borderRadius: '4px',
-          }}
-        >
+        <div className="prompt-form glass-card">
           <input
+            className="prompt-input"
             placeholder="提示词名称"
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
-            style={{ width: '100%', marginBottom: '4px', padding: '4px' }}
           />
           <textarea
+            className="prompt-input"
             placeholder="提示词内容（可用 {{content}} 表示页面内容，{{lang}} 表示语言）"
             value={newPrompt}
             onChange={(e) => setNewPrompt(e.target.value)}
             rows={3}
-            style={{ width: '100%', marginBottom: '4px', padding: '4px', resize: 'vertical' }}
           />
-          <button onClick={handleAdd} style={{ marginRight: '4px', fontSize: '12px' }}>
-            保存
-          </button>
-          <button onClick={() => setIsAdding(false)} style={{ fontSize: '12px' }}>
-            取消
-          </button>
+          <div className="prompt-form-actions">
+            <button className="btn-sm btn-sm--accent" onClick={handleAdd}>
+              保存
+            </button>
+            <button className="btn-sm" onClick={() => setIsAdding(false)}>
+              取消
+            </button>
+          </div>
         </div>
       )}
 
       {prompts.map((p) => (
-        <div
-          key={p.id}
-          style={{
-            marginBottom: '6px',
-            padding: '6px',
-            border: '1px solid #eee',
-            borderRadius: '4px',
-          }}
-        >
+        <div key={p.id} className="prompt-card">
           {editingId === p.id ? (
-            <>
+            <div className="prompt-card__edit-fields">
               <input
+                className="prompt-input"
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
-                style={{ width: '100%', marginBottom: '4px', padding: '4px' }}
               />
               <textarea
+                className="prompt-input"
                 value={editPrompt}
                 onChange={(e) => setEditPrompt(e.target.value)}
                 rows={3}
-                style={{ width: '100%', marginBottom: '4px', padding: '4px', resize: 'vertical' }}
               />
-              <button onClick={handleSaveEdit} style={{ marginRight: '4px', fontSize: '12px' }}>
-                保存
-              </button>
-              <button onClick={() => setEditingId(null)} style={{ fontSize: '12px' }}>
-                取消
-              </button>
-            </>
+              <div className="prompt-form-actions">
+                <button className="btn-sm btn-sm--accent" onClick={handleSaveEdit}>
+                  保存
+                </button>
+                <button className="btn-sm" onClick={() => setEditingId(null)}>
+                  取消
+                </button>
+              </div>
+            </div>
           ) : (
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '13px', fontWeight: 500 }}>{p.name}</span>
-              <div>
-                <button
-                  onClick={() => handleEdit(p)}
-                  style={{ marginRight: '4px', fontSize: '11px' }}
-                >
+            <div className="prompt-card__row">
+              <span className="prompt-card__name">{p.name}</span>
+              <div className="prompt-card__actions">
+                <button className="btn-sm" onClick={() => handleEdit(p)}>
                   编辑
                 </button>
-                <button
-                  onClick={() => handleDelete(p.id)}
-                  style={{ fontSize: '11px', color: '#d00' }}
-                >
+                <button className="btn-sm btn-sm--danger" onClick={() => handleDelete(p.id)}>
                   删除
                 </button>
               </div>

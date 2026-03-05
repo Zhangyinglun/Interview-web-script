@@ -58,10 +58,13 @@ function Popup() {
 
         <TabPanel>
           {/* OpenRouter API Key */}
-          <label>
-            <legend>OpenRouter API Key</legend>
-            <span style={{ display: 'flex', gap: '5px' }}>
+          <div className="glass-card field-row">
+            <label className="field-label" htmlFor="api-key-input">
+              OpenRouter API Key
+            </label>
+            <span className="input-with-action">
               <input
+                id="api-key-input"
                 type="password"
                 value={config.openRouterApiKey}
                 placeholder="sk-or-..."
@@ -72,49 +75,69 @@ function Popup() {
                 target="_blank"
                 rel="nofollow noopener noreferrer"
               >
-                <button type="button" style={{ whiteSpace: 'nowrap' }}>
+                <button type="button" className="btn-sm btn-sm--accent">
                   获取
                 </button>
               </a>
             </span>
-          </label>
+          </div>
 
           {/* 模型选择 */}
-          <label>
-            <legend>模型</legend>
-            <select required onChange={(e) => updateConfig({ modelName: e.target.value })}>
+          <div className="glass-card field-row">
+            <label className="field-label" htmlFor="model-select">
+              模型
+            </label>
+            <select
+              id="model-select"
+              required
+              onChange={(e) => updateConfig({ modelName: e.target.value })}
+            >
               {openRouterApiModelKeys.map((key) => (
                 <option key={key} value={key} selected={key === config.modelName}>
                   {Models[key]?.desc || key}
                 </option>
               ))}
             </select>
-          </label>
+          </div>
+
+          {/* Temperature */}
+          <div className="glass-card field-row">
+            <div className="slider-label">
+              <label className="slider-text" htmlFor="temperature-input">
+                Temperature
+              </label>
+              <span className="slider-value">{config.temperature}</span>
+            </div>
+            <input
+              id="temperature-input"
+              type="range"
+              className="slider"
+              min="0"
+              max="2"
+              step="0.1"
+              value={config.temperature}
+              style={{ '--slider-pct': ((config.temperature / 2) * 100).toFixed(1) }}
+              onChange={(e) => updateConfig({ temperature: parseFloat(e.target.value) })}
+            />
+          </div>
 
           {/* 主题 */}
-          <label>
-            <legend>主题</legend>
-            <select required onChange={(e) => updateConfig({ themeMode: e.target.value })}>
+          <div className="glass-card field-row">
+            <label className="field-label" htmlFor="theme-select">
+              主题
+            </label>
+            <select
+              id="theme-select"
+              required
+              onChange={(e) => updateConfig({ themeMode: e.target.value })}
+            >
               {Object.entries(ThemeMode).map(([key, val]) => (
                 <option key={key} value={key} selected={key === config.themeMode}>
                   {val}
                 </option>
               ))}
             </select>
-          </label>
-
-          {/* Temperature */}
-          <label>
-            <legend>Temperature: {config.temperature}</legend>
-            <input
-              type="range"
-              min="0"
-              max="2"
-              step="0.1"
-              value={config.temperature}
-              onChange={(e) => updateConfig({ temperature: parseFloat(e.target.value) })}
-            />
-          </label>
+          </div>
         </TabPanel>
 
         <TabPanel>
