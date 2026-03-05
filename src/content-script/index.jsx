@@ -1,172 +1,56 @@
 import './styles.scss'
-import { unmountComponentAtNode } from 'react-dom'
 import { render } from 'preact'
-import DecisionCard from '../components/DecisionCard'
-import { config as siteConfig } from './site-adapters'
-import { config as toolsConfig } from './selection-tools'
-import { config as menuConfig } from './menu-tools'
-import {
-  chatgptWebModelKeys,
-  getPreferredLanguageKey,
-  getUserConfig,
-  isUsingChatgptWebModel,
-  setAccessToken,
-  setUserConfig,
-} from '../config/index.mjs'
-import {
-  createElementAtPosition,
-  cropText,
-  endsWithQuestionMark,
-  getApiModesStringArrayFromConfig,
-  getClientPosition,
-  getPossibleElementByQuerySelector,
-} from '../utils'
+import { getPreferredLanguageKey, getUserConfig } from '../config/index.mjs'
+import { createElementAtPosition, getClientPosition } from '../utils'
+import { getCoreContentText } from '../utils/get-core-content-text.mjs'
 import FloatingToolbar from '../components/FloatingToolbar'
 import Browser from 'webextension-polyfill'
-import { getPreferredLanguage } from '../config/language.mjs'
 import '../_locales/i18n-react'
 import { changeLanguage } from 'i18next'
 import { initSession } from '../services/init-session.mjs'
-import { getChatGptAccessToken, registerPortListener } from '../services/wrappers.mjs'
-import { generateAnswersWithChatgptWebApi } from '../services/apis/chatgpt-web.mjs'
-import WebJumpBackNotification from '../components/WebJumpBackNotification'
+import { getPreferredLanguage } from '../config/language.mjs'
+import { buildPromptText } from '../services/custom-prompts.mjs'
+import { PromptSelector } from '../components/PromptSelector'
 
-/**
- * @param {string} siteName
- * @param {SiteConfig} siteConfig
- */
-async function mountComponent(siteName, siteConfig) {
-  if (siteName === 'github' && location.href.includes('/wiki')) {
-    return
-  }
+// 采集模式：无选择文本时从页面获取的内容类型
+// 可选: 'allTextVisible' | 'allTextAll' | 'allHtml' | 'coreText'
+// - allTextVisible: 仅可见文本（document.body.innerText）
+// - allTextAll: 全部文本（包含隐藏/脚本，document.documentElement.textContent）
+// - allHtml: 完整HTML（document.documentElement.outerHTML）
+// - coreText: 旧的"主内容提取"逻辑（getCoreContentText）
+const ONE_CLICK_CAPTURE_MODE = 'allTextVisible'
 
-  const userConfig = await getUserConfig()
-
-  if (!userConfig.alwaysFloatingSidebar) {
-    const retry = 10
-    let oldUrl = location.href
-    for (let i = 1; i <= retry; i++) {
-      if (location.href !== oldUrl) {
-        console.log(`SiteAdapters Retry ${i}/${retry}: stop`)
-        return
-      }
-      const e =
-        (siteConfig &&
-          (getPossibleElementByQuerySelector(siteConfig.sidebarContainerQuery) ||
-            getPossibleElementByQuerySelector(siteConfig.appendContainerQuery) ||
-            getPossibleElementByQuerySelector(siteConfig.resultsContainerQuery))) ||
-        getPossibleElementByQuerySelector([userConfig.prependQuery]) ||
-        getPossibleElementByQuerySelector([userConfig.appendQuery])
-      if (e) {
-        console.log(`SiteAdapters Retry ${i}/${retry}: found`)
-        console.log(e)
-        break
-      } else {
-        console.log(`SiteAdapters Retry ${i}/${retry}: not found`)
-        if (i === retry) return
-        else await new Promise((r) => setTimeout(r, 500))
-      }
+function getPageContentByMode(mode = ONE_CLICK_CAPTURE_MODE) {
+  try {
+    switch (mode) {
+      case 'allHtml':
+        return document.documentElement.outerHTML
+      case 'allTextAll':
+        return document.documentElement.textContent
+      case 'coreText':
+        return getCoreContentText()
+      case 'allTextVisible':
+      default:
+        return document.body.innerText
     }
-  }
-  document.querySelectorAll('.chatgptbox-container,#chatgptbox-container').forEach((e) => {
-    unmountComponentAtNode(e)
-    e.remove()
-  })
-
-  let question
-  if (userConfig.inputQuery) question = await getInput([userConfig.inputQuery])
-  if (!question && siteConfig) question = await getInput(siteConfig.inputQuery)
-
-  document.querySelectorAll('.chatgptbox-container,#chatgptbox-container').forEach((e) => {
-    unmountComponentAtNode(e)
-    e.remove()
-  })
-
-  if (userConfig.alwaysFloatingSidebar && question) {
-    const position = {
-      x: window.innerWidth - 300 - Math.floor((20 / 100) * window.innerWidth),
-      y: window.innerHeight / 2 - 200,
+  } catch (e) {
+    console.warn('getPageContentByMode error, fallback to coreText', e)
+    try {
+      return getCoreContentText()
+    } catch (_) {
+      return document.body?.innerText || ''
     }
-    const toolbarContainer = createElementAtPosition(position.x, position.y)
-    toolbarContainer.className = 'chatgptbox-toolbar-container-not-queryable'
-
-    let triggered = false
-    if (userConfig.triggerMode === 'always') triggered = true
-    else if (userConfig.triggerMode === 'questionMark' && endsWithQuestionMark(question.trim()))
-      triggered = true
-
-    render(
-      <FloatingToolbar
-        session={initSession({
-          modelName: userConfig.modelName,
-          apiMode: userConfig.apiMode,
-          extraCustomModelName: userConfig.customModelName,
-        })}
-        selection=""
-        container={toolbarContainer}
-        triggered={triggered}
-        closeable={true}
-        prompt={question}
-      />,
-      toolbarContainer,
-    )
-    return
-  }
-
-  const container = document.createElement('div')
-  container.id = 'chatgptbox-container'
-  if (siteName === 'google' || siteName === 'kagi') {
-    container.style.width = '350px'
-  }
-  render(
-    <DecisionCard
-      session={initSession({
-        modelName: userConfig.modelName,
-        apiMode: userConfig.apiMode,
-        extraCustomModelName: userConfig.customModelName,
-      })}
-      question={question}
-      siteConfig={siteConfig}
-      container={container}
-    />,
-    container,
-  )
-}
-
-/**
- * @param {string[]|function} inputQuery
- * @returns {Promise<string>}
- */
-async function getInput(inputQuery) {
-  let input
-  if (typeof inputQuery === 'function') {
-    input = await inputQuery()
-    const replyPromptBelow = `Reply in ${await getPreferredLanguage()}. Regardless of the language of content I provide below. !!This is very important!!`
-    const replyPromptAbove = `Reply in ${await getPreferredLanguage()}. Regardless of the language of content I provide above. !!This is very important!!`
-    if (input) return `${replyPromptBelow}\n\n` + input + `\n\n${replyPromptAbove}`
-    return input
-  }
-  const searchInput = getPossibleElementByQuerySelector(inputQuery)
-  if (searchInput) {
-    if (searchInput.value) input = searchInput.value
-    else if (searchInput.textContent) input = searchInput.textContent
-    if (input)
-      return (
-        `Reply in ${await getPreferredLanguage()}.\nThe following is a search input in a search engine, ` +
-        `giving useful content or solutions and as much information as you can related to it, ` +
-        `use markdown syntax to make your answer more readable, such as code blocks, bold, list:\n` +
-        input
-      )
   }
 }
 
 let toolbarContainer
+let persistentToolbarContainer
 const deleteToolbar = () => {
   if (toolbarContainer && toolbarContainer.className === 'chatgptbox-toolbar-container')
     toolbarContainer.remove()
 }
 
-const createSelectionTools = async (toolbarContainer, selection) => {
+const createSelectionTools = async (toolbarContainer, selection, isPageContent = false) => {
   toolbarContainer.className = 'chatgptbox-toolbar-container'
   const userConfig = await getUserConfig()
   render(
@@ -179,13 +63,128 @@ const createSelectionTools = async (toolbarContainer, selection) => {
       selection={selection}
       container={toolbarContainer}
       dockable={true}
+      isPageContent={isPageContent}
     />,
     toolbarContainer,
   )
 }
 
+const createPersistentToolbar = async () => {
+  const position = { x: window.innerWidth - 80, y: window.innerHeight - 100 }
+  persistentToolbarContainer = createElementAtPosition(position.x, position.y)
+  persistentToolbarContainer.className = 'chatgptbox-persistent-toolbar'
+  persistentToolbarContainer.style.position = 'fixed'
+  persistentToolbarContainer.style.zIndex = '9999'
+
+  const userConfig = await getUserConfig()
+
+  let promptSelectorContainer = null
+
+  const closePromptSelector = () => {
+    if (promptSelectorContainer) {
+      promptSelectorContainer.remove()
+      promptSelectorContainer = null
+    }
+  }
+
+  const handlePromptSelect = async (selectedPrompt) => {
+    closePromptSelector()
+
+    const selection = window
+      .getSelection()
+      ?.toString()
+      .trim()
+      .replace(/^-+|-+$/g, '')
+    let content = selection
+    let isPageContent = false
+
+    if (!content) {
+      content = getPageContentByMode()
+      isPageContent = true
+    }
+
+    if (!content) return
+
+    const preferred = await getPreferredLanguage()
+    const promptText = buildPromptText(selectedPrompt.prompt, content, preferred)
+
+    document.querySelectorAll('.chatgptbox-toolbar-container').forEach((e) => e.remove())
+
+    const toolbarPosition = {
+      x: Math.max(20, persistentToolbarContainer.offsetLeft - 320),
+      y: Math.max(20, persistentToolbarContainer.offsetTop - 220),
+    }
+    const container = createElementAtPosition(toolbarPosition.x, toolbarPosition.y)
+    container.className = 'chatgptbox-toolbar-container-not-queryable'
+
+    const freshConfig = await getUserConfig()
+    render(
+      <FloatingToolbar
+        session={initSession({
+          modelName: freshConfig.modelName,
+          apiMode: freshConfig.apiMode,
+          extraCustomModelName: freshConfig.customModelName,
+        })}
+        selection={isPageContent ? '' : content}
+        container={container}
+        dockable={false}
+        triggered={true}
+        closeable={true}
+        prompt={promptText}
+      />,
+      container,
+    )
+  }
+
+  const handleToolbarClick = async () => {
+    if (promptSelectorContainer) {
+      closePromptSelector()
+      return
+    }
+
+    document.querySelectorAll('.chatgptbox-toolbar-container').forEach((e) => e.remove())
+
+    promptSelectorContainer = document.createElement('div')
+    document.body.appendChild(promptSelectorContainer)
+
+    const btnRect = persistentToolbarContainer.getBoundingClientRect()
+    const selectorX = Math.max(20, btnRect.left - 200)
+    const selectorY = Math.max(20, btnRect.top - 200)
+    promptSelectorContainer.style.position = 'fixed'
+    promptSelectorContainer.style.left = `${selectorX}px`
+    promptSelectorContainer.style.top = `${selectorY}px`
+    promptSelectorContainer.style.zIndex = '10001'
+
+    render(
+      <PromptSelector onSelect={handlePromptSelect} onClose={closePromptSelector} />,
+      promptSelectorContainer,
+    )
+  }
+
+  render(
+    <FloatingToolbar
+      session={initSession({
+        modelName: userConfig.modelName,
+        apiMode: userConfig.apiMode,
+        extraCustomModelName: userConfig.customModelName,
+      })}
+      selection=""
+      container={persistentToolbarContainer}
+      dockable={false}
+      isPersistent={true}
+      onToolbarClick={handleToolbarClick}
+    />,
+    persistentToolbarContainer,
+  )
+}
+
 async function prepareForSelectionTools() {
+  // Create the persistent toolbar on page load
+  await createPersistentToolbar()
+
+  // Keep the original selection behavior for backward compatibility
   document.addEventListener('mouseup', (e) => {
+    if (persistentToolbarContainer && persistentToolbarContainer.contains(e.target)) return
     if (toolbarContainer && toolbarContainer.contains(e.target)) return
     const selectionElement =
       window.getSelection()?.rangeCount > 0 &&
@@ -217,11 +216,12 @@ async function prepareForSelectionTools() {
           }
         }
         toolbarContainer = createElementAtPosition(position.x, position.y)
-        await createSelectionTools(toolbarContainer, selection)
+        await createSelectionTools(toolbarContainer, selection, false)
       }
     })
   })
   document.addEventListener('mousedown', (e) => {
+    if (persistentToolbarContainer && persistentToolbarContainer.contains(e.target)) return
     if (toolbarContainer && toolbarContainer.contains(e.target)) return
 
     document.querySelectorAll('.chatgptbox-toolbar-container').forEach((e) => e.remove())
@@ -272,212 +272,6 @@ async function prepareForSelectionToolsTouch() {
   })
 }
 
-let menuX, menuY
-
-async function prepareForRightClickMenu() {
-  document.addEventListener('contextmenu', (e) => {
-    menuX = e.clientX
-    menuY = e.clientY
-  })
-
-  Browser.runtime.onMessage.addListener(async (message) => {
-    if (message.type === 'CREATE_CHAT') {
-      const data = message.data
-      let prompt = ''
-      if (data.itemId in toolsConfig) {
-        prompt = await toolsConfig[data.itemId].genPrompt(data.selectionText)
-      } else if (data.itemId in menuConfig) {
-        const menuItem = menuConfig[data.itemId]
-        if (!menuItem.genPrompt) return
-        else prompt = await menuItem.genPrompt()
-        if (prompt) prompt = await cropText(`Reply in ${await getPreferredLanguage()}.\n` + prompt)
-      }
-
-      const position = data.useMenuPosition
-        ? { x: menuX, y: menuY }
-        : { x: window.innerWidth / 2 - 300, y: window.innerHeight / 2 - 200 }
-      const container = createElementAtPosition(position.x, position.y)
-      container.className = 'chatgptbox-toolbar-container-not-queryable'
-      const userConfig = await getUserConfig()
-      render(
-        <FloatingToolbar
-          session={initSession({
-            modelName: userConfig.modelName,
-            apiMode: userConfig.apiMode,
-            extraCustomModelName: userConfig.customModelName,
-          })}
-          selection={data.selectionText}
-          container={container}
-          triggered={true}
-          closeable={true}
-          prompt={prompt}
-        />,
-        container,
-      )
-    }
-  })
-}
-
-async function prepareForStaticCard() {
-  const userConfig = await getUserConfig()
-  let siteRegex
-  if (userConfig.useSiteRegexOnly) siteRegex = userConfig.siteRegex
-  else
-    siteRegex = new RegExp(
-      (userConfig.siteRegex && userConfig.siteRegex + '|') + Object.keys(siteConfig).join('|'),
-    )
-
-  const matches = location.hostname.match(siteRegex)
-  if (matches) {
-    const siteName = matches[0]
-
-    if (
-      userConfig.siteAdapters.includes(siteName) &&
-      !userConfig.activeSiteAdapters.includes(siteName)
-    )
-      return
-
-    let initSuccess = true
-    if (siteName in siteConfig) {
-      const siteAction = siteConfig[siteName].action
-      if (siteAction && siteAction.init) {
-        initSuccess = await siteAction.init(location.hostname, userConfig, getInput, mountComponent)
-      }
-    }
-
-    if (initSuccess) mountComponent(siteName, siteConfig[siteName])
-  }
-}
-
-async function overwriteAccessToken() {
-  if (location.hostname !== 'chatgpt.com') {
-    if (location.hostname === 'kimi.moonshot.cn' || location.hostname.includes('kimi.com')) {
-      setUserConfig({
-        kimiMoonShotRefreshToken: window.localStorage.refresh_token,
-      })
-    }
-    return
-  }
-
-  let data
-  if (location.pathname === '/api/auth/session') {
-    const response = document.querySelector('pre').textContent
-    try {
-      data = JSON.parse(response)
-    } catch (error) {
-      console.error('json error', error)
-    }
-  } else {
-    const resp = await fetch('https://chatgpt.com/api/auth/session')
-    data = await resp.json().catch(() => ({}))
-  }
-  if (data && data.accessToken) {
-    await setAccessToken(data.accessToken)
-    console.log(data.accessToken)
-  }
-}
-
-async function prepareForForegroundRequests() {
-  if (location.hostname !== 'chatgpt.com' || location.pathname === '/auth/login') return
-
-  const userConfig = await getUserConfig()
-
-  if (
-    !chatgptWebModelKeys.some((model) =>
-      getApiModesStringArrayFromConfig(userConfig, true).includes(model),
-    )
-  )
-    return
-
-  // if (location.pathname === '/') {
-  //   const input = document.querySelector('#prompt-textarea')
-  //   if (input) {
-  //     input.textContent = ' '
-  //     input.dispatchEvent(new Event('input', { bubbles: true }))
-  //     setTimeout(() => {
-  //       input.textContent = ''
-  //       input.dispatchEvent(new Event('input', { bubbles: true }))
-  //     }, 300)
-  //   }
-  // }
-
-  await Browser.runtime.sendMessage({
-    type: 'SET_CHATGPT_TAB',
-    data: {},
-  })
-
-  registerPortListener(async (session, port) => {
-    if (isUsingChatgptWebModel(session)) {
-      const accessToken = await getChatGptAccessToken()
-      await generateAnswersWithChatgptWebApi(port, session.question, session, accessToken)
-    }
-  })
-}
-
-async function getClaudeSessionKey() {
-  return Browser.runtime.sendMessage({
-    type: 'GET_COOKIE',
-    data: { url: 'https://claude.ai/', name: 'sessionKey' },
-  })
-}
-
-async function prepareForJumpBackNotification() {
-  if (
-    location.hostname === 'chatgpt.com' &&
-    document.querySelector('button[data-testid=login-button]')
-  ) {
-    console.log('chatgpt not logged in')
-    return
-  }
-
-  const url = new URL(window.location.href)
-  if (url.searchParams.has('chatgptbox_notification')) {
-    if (location.hostname === 'claude.ai' && !(await getClaudeSessionKey())) {
-      console.log('claude not logged in')
-
-      await new Promise((resolve) => {
-        const timer = setInterval(async () => {
-          const token = await getClaudeSessionKey()
-          if (token) {
-            clearInterval(timer)
-            resolve()
-          }
-        }, 500)
-      })
-    }
-
-    if (
-      (location.hostname === 'kimi.moonshot.cn' || location.hostname.includes('kimi.com')) &&
-      !window.localStorage.refresh_token
-    ) {
-      console.log('kimi not logged in')
-      setTimeout(() => {
-        document.querySelector('.user-info-container').click()
-      }, 1000)
-
-      await new Promise((resolve) => {
-        const timer = setInterval(() => {
-          const token = window.localStorage.refresh_token
-          if (token) {
-            setUserConfig({
-              kimiMoonShotRefreshToken: token,
-            })
-            clearInterval(timer)
-            resolve()
-          }
-        }, 500)
-      })
-    }
-
-    const div = document.createElement('div')
-    document.body.append(div)
-    render(
-      <WebJumpBackNotification container={div} chatgptMode={location.hostname === 'chatgpt.com'} />,
-      div,
-    )
-  }
-}
-
 async function run() {
   await getPreferredLanguageKey().then((lang) => {
     changeLanguage(lang)
@@ -489,14 +283,8 @@ async function run() {
     }
   })
 
-  await overwriteAccessToken()
-  await prepareForForegroundRequests()
-
   prepareForSelectionTools()
   prepareForSelectionToolsTouch()
-  prepareForStaticCard()
-  prepareForRightClickMenu()
-  prepareForJumpBackNotification()
 }
 
 run()

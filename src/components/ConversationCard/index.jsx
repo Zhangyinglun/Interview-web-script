@@ -3,39 +3,19 @@ import PropTypes from 'prop-types'
 import Browser from 'webextension-polyfill'
 import InputBox from '../InputBox'
 import ConversationItem from '../ConversationItem'
-import {
-  apiModeToModelName,
-  createElementAtPosition,
-  getApiModesFromConfig,
-  isApiModeSelected,
-  isFirefox,
-  isMobile,
-  isSafari,
-  isUsingModelName,
-  modelNameToDesc,
-} from '../../utils'
-import {
-  ArchiveIcon,
-  DesktopDownloadIcon,
-  LinkExternalIcon,
-  MoveToBottomIcon,
-  SearchIcon,
-} from '@primer/octicons-react'
+import { createElementAtPosition, isFirefox, isMobile, isSafari } from '../../utils'
+import { DesktopDownloadIcon, MoveToBottomIcon, SearchIcon } from '@primer/octicons-react'
 import { Pin, WindowDesktop, XLg } from 'react-bootstrap-icons'
 import FileSaver from 'file-saver'
 import { render } from 'preact'
 import FloatingToolbar from '../FloatingToolbar'
 import { useClampWindowSize } from '../../hooks/use-clamp-window-size'
-import { getUserConfig, isUsingBingWebModel, Models } from '../../config/index.mjs'
+import { getUserConfig } from '../../config/index.mjs'
 import { useTranslation } from 'react-i18next'
 import DeleteButton from '../DeleteButton'
 import { useConfig } from '../../hooks/use-config.mjs'
-import { createSession } from '../../services/local-session.mjs'
-import { v4 as uuidv4 } from 'uuid'
 import { initSession } from '../../services/init-session.mjs'
 import { findLastIndex } from 'lodash-es'
-import { generateAnswersWithBingWebApi } from '../../services/apis/bing-web.mjs'
-import { handlePortError } from '../../services/wrappers.mjs'
 
 const logo = Browser.runtime.getURL('logo.png')
 
@@ -43,13 +23,14 @@ class ConversationItemData extends Object {
   /**
    * @param {'question'|'answer'|'error'} type
    * @param {string} content
-   * @param {bool} done
+   * @param {boolean} done
    */
   constructor(type, content, done = false) {
     super()
     this.type = type
     this.content = content
     this.done = done
+    this.reasoningEffort = null
   }
 }
 
@@ -62,8 +43,8 @@ function ConversationCard(props) {
   const windowSize = useClampWindowSize([750, 1500], [250, 1100])
   const bodyRef = useRef(null)
   const [completeDraggable, setCompleteDraggable] = useState(false)
-  const useForegroundFetch = isUsingBingWebModel(session)
-  const [apiModes, setApiModes] = useState([])
+  const [waitInfo, setWaitInfo] = useState(null) // { timeoutMs, startedAt }
+  const countdownRef = useRef(null)
 
   /**
    * @type {[ConversationItemData[], (conversationItemData: ConversationItemData[]) => void]}
@@ -84,11 +65,13 @@ function ConversationCard(props) {
       const ret = []
       for (const record of session.conversationRecords) {
         ret.push(new ConversationItemData('question', record.question, true))
-        ret.push(new ConversationItemData('answer', record.answer, true))
+        const answerData = new ConversationItemData('answer', record.answer, true)
+        answerData.reasoningEffort = record.reasoningEffort
+        ret.push(answerData)
       }
       setConversationItemData(ret)
     }
-  }, [])
+  }, [session.conversationRecords])
 
   useEffect(() => {
     setCompleteDraggable(!isSafari() && !isFirefox() && !isMobile())
@@ -120,14 +103,25 @@ function ConversationCard(props) {
     }
   }, [props.question, triggered]) // usually only triggered once
 
-  useLayoutEffect(() => {
-    setApiModes(getApiModesFromConfig(config, true))
-  }, [
-    config.activeApiModes,
-    config.customApiModes,
-    config.azureDeploymentName,
-    config.ollamaModelName,
-  ])
+  const formatMMSS = (ms) => {
+    const s = Math.max(0, Math.ceil(ms / 1000))
+    const mm = String(Math.floor(s / 60)).padStart(2, '0')
+    const ss = String(s % 60).padStart(2, '0')
+    return `${mm}:${ss}`
+  }
+
+  const setLoadingBanner = (html) =>
+    setConversationItemData((old) => {
+      const copy = [...old]
+      const index = findLastIndex(copy, (v) => v.type === 'answer' || v.type === 'error')
+      if (index === -1) return old
+      const last = copy[index]
+      if (last.type === 'answer' && last.content.includes('gpt-loading')) {
+        copy[index] = new ConversationItemData('answer', html, last.done)
+        return copy
+      }
+      return old
+    })
 
   /**
    * @param {string} value
@@ -150,6 +144,10 @@ function ConversationCard(props) {
   }
 
   const portMessageListener = (msg) => {
+    // 仅 GPT-5：接收后台透出的倒计时启动信息
+    if (msg.meta === 'gpt5_timeout_info' && msg.timeoutMs && msg.startedAt) {
+      setWaitInfo({ timeoutMs: msg.timeoutMs, startedAt: msg.startedAt })
+    }
     if (msg.answer) {
       updateAnswer(msg.answer, false, 'answer')
     }
@@ -160,6 +158,11 @@ function ConversationCard(props) {
     if (msg.done) {
       updateAnswer('', true, 'answer', true)
       setIsReady(true)
+      setWaitInfo(null)
+      if (countdownRef.current) {
+        clearInterval(countdownRef.current)
+        countdownRef.current = null
+      }
     }
     if (msg.error) {
       switch (msg.error) {
@@ -212,57 +215,20 @@ function ConversationCard(props) {
         }
       }
       setIsReady(true)
+      setWaitInfo(null)
+      if (countdownRef.current) {
+        clearInterval(countdownRef.current)
+        countdownRef.current = null
+      }
     }
   }
-
-  const foregroundMessageListeners = useRef([])
 
   /**
    * @param {Session|undefined} session
    * @param {boolean|undefined} stop
    */
   const postMessage = async ({ session, stop }) => {
-    if (useForegroundFetch) {
-      foregroundMessageListeners.current.forEach((listener) => listener({ session, stop }))
-      if (session) {
-        const fakePort = {
-          postMessage: (msg) => {
-            portMessageListener(msg)
-          },
-          onMessage: {
-            addListener: (listener) => {
-              foregroundMessageListeners.current.push(listener)
-            },
-            removeListener: (listener) => {
-              foregroundMessageListeners.current.splice(
-                foregroundMessageListeners.current.indexOf(listener),
-                1,
-              )
-            },
-          },
-          onDisconnect: {
-            addListener: () => {},
-            removeListener: () => {},
-          },
-        }
-        try {
-          const bingToken = (await getUserConfig()).bingAccessToken
-          if (isUsingModelName('bingFreeSydney', session))
-            await generateAnswersWithBingWebApi(
-              fakePort,
-              session.question,
-              session,
-              bingToken,
-              true,
-            )
-          else await generateAnswersWithBingWebApi(fakePort, session.question, session, bingToken)
-        } catch (err) {
-          handlePortError(session, fakePort, err)
-        }
-      }
-    } else {
-      port.postMessage({ session, stop })
-    }
+    port.postMessage({ session, stop })
   }
 
   useEffect(() => {
@@ -298,16 +264,43 @@ function ConversationCard(props) {
       port.onDisconnect.removeListener(portListener)
     }
   }, [port])
+
   useEffect(() => {
-    if (useForegroundFetch) {
-      return () => {}
-    } else {
-      port.onMessage.addListener(portMessageListener)
-      return () => {
-        port.onMessage.removeListener(portMessageListener)
-      }
+    port.onMessage.addListener(portMessageListener)
+    return () => {
+      port.onMessage.removeListener(portMessageListener)
     }
   }, [conversationItemData])
+
+  // 超过3分钟后，将"等待响应..."替换为"连接状态 + 剩余超时倒计时"（仅在收到 GPT-5 启动信号后生效）
+  useEffect(() => {
+    if (!waitInfo) return
+    if (countdownRef.current) {
+      clearInterval(countdownRef.current)
+      countdownRef.current = null
+    }
+    const { startedAt, timeoutMs = 300000 } = waitInfo
+    countdownRef.current = setInterval(() => {
+      const elapsed = Date.now() - startedAt
+      if (elapsed >= 180000) {
+        const remaining = Math.max(0, timeoutMs - elapsed)
+        const html = `<p class="gpt-loading">${t('Connection status')}: ${t(
+          'Request sent, waiting for server response',
+        )} · ${t('Time remaining')}: ${formatMMSS(remaining)}</p>`
+        setLoadingBanner(html)
+      }
+      if (elapsed >= timeoutMs) {
+        clearInterval(countdownRef.current)
+        countdownRef.current = null
+      }
+    }, 1000)
+    return () => {
+      if (countdownRef.current) {
+        clearInterval(countdownRef.current)
+        countdownRef.current = null
+      }
+    }
+  }, [waitInfo, t])
 
   const getRetryFn = (session) => async () => {
     updateAnswer(`<p class="gpt-loading">${t('Waiting for response...')}</p>`, false, 'answer')
@@ -375,47 +368,22 @@ function ConversationCard(props) {
           ) : (
             <img src={logo} style="user-select:none;width:20px;height:20px;" />
           )}
-          <select
-            style={props.notClampSize ? {} : { width: 0, flexGrow: 1 }}
-            className="normal-button"
-            required
-            onChange={(e) => {
-              let apiMode = null
-              let modelName = 'customModel'
-              if (e.target.value !== '-1') {
-                apiMode = apiModes[e.target.value]
-                modelName = apiModeToModelName(apiMode)
-              }
-              const newSession = {
-                ...session,
-                modelName,
-                apiMode,
-                aiName: modelNameToDesc(
-                  apiMode ? apiModeToModelName(apiMode) : modelName,
-                  t,
-                  config.customModelName,
-                ),
-              }
-              if (config.autoRegenAfterSwitchModel && conversationItemData.length > 0)
-                getRetryFn(newSession)()
-              else setSession(newSession)
-            }}
+          <span
+            style={
+              props.notClampSize
+                ? {}
+                : {
+                    width: 0,
+                    flexGrow: 1,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                    padding: '0 4px',
+                  }
+            }
           >
-            {apiModes.map((apiMode, index) => {
-              const modelName = apiModeToModelName(apiMode)
-              const desc = modelNameToDesc(modelName, t, config.customModelName)
-              if (desc) {
-                return (
-                  <option value={index} key={index} selected={isApiModeSelected(apiMode, session)}>
-                    {desc}
-                  </option>
-                )
-              }
-            })}
-            <option value={-1} selected={!session.apiMode && session.modelName === 'customModel'}>
-              {t(Models.customModel.desc)}
-            </option>
-          </select>
+            {session?.aiName || session?.modelName}
+          </span>
         </span>
         {props.draggable && !completeDraggable && (
           <div className="draggable" style={{ flexGrow: 2, cursor: 'move', height: '55px' }} />
@@ -428,18 +396,6 @@ function ConversationCard(props) {
             flexGrow: props.draggable && !completeDraggable ? 0 : 1,
           }}
         >
-          {!config.disableWebModeHistory && session && session.conversationId && (
-            <a
-              title={t('Continue on official website')}
-              href={'https://chatgpt.com/chat/' + session.conversationId}
-              target="_blank"
-              rel="nofollow noopener noreferrer"
-              className="gpt-util-icon"
-              style="color: inherit;"
-            >
-              <LinkExternalIcon size={16} />
-            </a>
-          )}
           <span
             className="gpt-util-icon"
             title={t('Float the Window')}
@@ -482,31 +438,6 @@ function ConversationCard(props) {
               setSession(newSession)
             }}
           />
-          {!props.pageMode && (
-            <span
-              title={t('Store to Independent Conversation Page')}
-              className="gpt-util-icon"
-              onClick={() => {
-                const newSession = {
-                  ...session,
-                  sessionName: new Date().toLocaleString(),
-                  autoClean: false,
-                  sessionId: uuidv4(),
-                }
-                setSession(newSession)
-                createSession(newSession).then(() =>
-                  Browser.runtime.sendMessage({
-                    type: 'OPEN_URL',
-                    data: {
-                      url: Browser.runtime.getURL('IndependentPanel.html') + '?from=store',
-                    },
-                  }),
-                )
-              }}
-            >
-              <ArchiveIcon size={16} />
-            </span>
-          )}
           {conversationItemData.length > 0 && (
             <span
               title={t('Jump to bottom')}
@@ -556,6 +487,7 @@ function ConversationCard(props) {
             type={data.type}
             descName={data.type === 'answer' && session.aiName}
             onRetry={idx === conversationItemData.length - 1 ? retryFn : null}
+            reasoningEffort={data.reasoningEffort}
           />
         ))}
       </div>

@@ -18,7 +18,7 @@ async function deleteOldDir() {
   await fs.rm(outdir, { recursive: true, force: true })
 }
 
-async function runWebpack(isWithoutKatex, isWithoutTiktoken, minimal, callback) {
+async function runWebpack(isWithoutKatex, minimal, callback) {
   const shared = [
     'preact',
     'webextension-polyfill',
@@ -44,10 +44,6 @@ async function runWebpack(isWithoutKatex, isWithoutTiktoken, minimal, callback) 
       },
       popup: {
         import: './src/popup/index.jsx',
-        dependOn: 'shared',
-      },
-      IndependentPanel: {
-        import: './src/pages/IndependentPanel/index.jsx',
         dependOn: 'shared',
       },
       shared: shared,
@@ -200,28 +196,7 @@ async function runWebpack(isWithoutKatex, isWithoutTiktoken, minimal, callback) 
           test: /\.(jpg|png|svg)$/,
           type: 'asset/inline',
         },
-        {
-          test: /\.(graphql|gql)$/,
-          loader: 'graphql-tag/loader',
-        },
-        isWithoutTiktoken
-          ? {
-              test: /crop-text\.mjs$/,
-              loader: 'string-replace-loader',
-              options: {
-                multiple: [
-                  {
-                    search: "import { encode } from '@nem035/gpt-3-encoder'",
-                    replace: '',
-                  },
-                  {
-                    search: 'encode(',
-                    replace: 'String(',
-                  },
-                ],
-              },
-            }
-          : {},
+        {},
         minimal
           ? {
               test: /styles\.scss$/,
@@ -283,7 +258,6 @@ async function copyFiles(entryPoints, targetDir) {
 async function finishOutput(outputDirSuffix) {
   const commonFiles = [
     { src: 'src/logo.png', dst: 'logo.png' },
-    { src: 'src/rules.json', dst: 'rules.json' },
 
     { src: 'build/shared.js', dst: 'shared.js' },
     { src: 'build/content-script.css', dst: 'content-script.css' }, // shared
@@ -295,9 +269,6 @@ async function finishOutput(outputDirSuffix) {
     { src: 'build/popup.js', dst: 'popup.js' },
     { src: 'build/popup.css', dst: 'popup.css' },
     { src: 'src/popup/index.html', dst: 'popup.html' },
-
-    { src: 'build/IndependentPanel.js', dst: 'IndependentPanel.js' },
-    { src: 'src/pages/IndependentPanel/index.html', dst: 'IndependentPanel.html' },
   ]
 
   // chromium
@@ -332,22 +303,15 @@ function generateWebpackCallback(finishOutputFunc) {
 async function build() {
   await deleteOldDir()
   if (isProduction && !isAnalyzing) {
-    // await runWebpack(
-    //   true,
-    //   false,
-    //   generateWebpackCallback(() => finishOutput('-without-katex')),
-    // )
-    // await new Promise((r) => setTimeout(r, 5000))
     await runWebpack(
       true,
       true,
-      true,
-      generateWebpackCallback(() => finishOutput('-without-katex-and-tiktoken')),
+      generateWebpackCallback(() => finishOutput('')),
     )
-    await new Promise((r) => setTimeout(r, 10000))
+    await new Promise((r) => setTimeout(r, 5000))
+    return
   }
   await runWebpack(
-    false,
     false,
     false,
     generateWebpackCallback(() => finishOutput('')),

@@ -22,7 +22,7 @@ function FloatingToolbar(props) {
   const windowSize = useClampWindowSize([750, 1500], [0, Infinity])
   const config = useConfig(() => {
     setRender(true)
-    if (!triggered && selection) {
+    if (!triggered && selection && !props.isPersistent) {
       props.container.style.position = 'absolute'
       setTimeout(() => {
         const left = Math.min(
@@ -48,6 +48,41 @@ function FloatingToolbar(props) {
   }, [])
 
   if (!render) return <div />
+
+  // Handle persistent toolbar button
+  if (props.isPersistent) {
+    return (
+      <div data-theme={config.themeMode}>
+        <div
+          className="chatgptbox-persistent-button"
+          onClick={props.onToolbarClick}
+          style={{
+            width: '20px',
+            height: '20px',
+            borderRadius: '4px',
+            backgroundColor: 'transparent',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            cursor: 'pointer',
+            boxShadow: 'none',
+            border: 'none',
+          }}
+        >
+          <div
+            style={{
+              width: '4px',
+              height: '4px',
+              borderRadius: '50%',
+              backgroundColor: '#000',
+              opacity: 0.85,
+              pointerEvents: 'none',
+            }}
+          />
+        </div>
+      </div>
+    )
+  }
 
   if (triggered || (prompt && !selection)) {
     const updatePosition = () => {
@@ -126,12 +161,13 @@ function FloatingToolbar(props) {
         cloneElement(toolsConfig[iconKey].icon, {
           size: 24,
           className: 'chatgptbox-selection-toolbar-button',
-          title: name,
+          title: props.isPageContent ? `${name} (Page Content)` : name,
           onClick: async () => {
             const p = getClientPosition(props.container)
             props.container.style.position = 'fixed'
             setPosition(p)
-            setPrompt(await genPrompt(selection))
+            const generatedPrompt = await genPrompt(selection)
+            setPrompt(generatedPrompt)
             setTriggered(true)
           },
         }),
@@ -162,12 +198,15 @@ function FloatingToolbar(props) {
 
 FloatingToolbar.propTypes = {
   session: PropTypes.object.isRequired,
-  selection: PropTypes.string.isRequired,
+  selection: PropTypes.string,
   container: PropTypes.object.isRequired,
   triggered: PropTypes.bool,
   closeable: PropTypes.bool,
   dockable: PropTypes.bool,
   prompt: PropTypes.string,
+  isPersistent: PropTypes.bool,
+  onToolbarClick: PropTypes.func,
+  isPageContent: PropTypes.bool,
 }
 
 export default FloatingToolbar

@@ -3,7 +3,7 @@
 @@ -1,5 +1,5 @@
  {
 -  "name": "ChatGPTBox",
-+  "name": "Fission - ChatBox",
++  "name": "MSRouter",
    "description": "Integrating ChatGPT into your browser deeply, everything you need is here",
    "version": "0.0.0",
    "manifest_version": 2,
